@@ -137,9 +137,6 @@ def main():
         ('uam 1.1.0 (fincs), shader compiler built in as a library, with the patches of SwitchWakerHD (third_party/uam)',
          file(ROOT / 'third_party/uam/LICENSE')),
         ('SPIRV-Cross (The Khronos Group and contributors), vulkan-sdk-1.4.363.0', file(ROOT / 'third_party/SPIRV-Cross/LICENSE')),
-        ('SMAA 2.8 (Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro, Diego Gutierrez), '
-         'https://github.com/iryoku/smaa: shaders and lookup tables (third_party/smaa), used when smaa = true',
-         file(ROOT / 'third_party/smaa/LICENSE.txt')),
         ('defjam-sw (R-drg), https://github.com/R-drg/defjam-sw: switch/profiler.cpp is adapted from its profiler',
          file(ref / 'defjam-sw/LICENSE')),
         ('Input Prompts (Kenney, https://kenney.nl): the button icons in switch/textures are drawn from them', KENNEY),

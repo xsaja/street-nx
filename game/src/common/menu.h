@@ -52,6 +52,7 @@ void Draw(double fps);
 extern bool g_show_fps;    // the show_fps setting
 extern std::atomic<bool> g_zl_triggers;   // triggers: ZL and ZR are the game's triggers, L and R its white and black buttons
 extern std::atomic<bool> g_unlock_venues;  // the unlock_venues setting
+extern std::atomic<bool> g_controller_screen;  // the controller_screen setting (Switch)
 bool ByLetter();                           // face_buttons, as this run has it
 extern uint16_t g_buttons;  // the two that open it, as input::Pad::buttons has them
 

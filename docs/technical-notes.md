@@ -67,6 +67,4 @@ loads at kick-offs and goals, and a rare frame where the screen gives its image 
 
 ## Options left off
 
-- **SMAA** (`smaa = true`): about 5 ms of GPU a frame at 960x720; docked it would need about 10 more. Not measured with
-  `xbox_720p`.
 - **Clocks**: not needed.

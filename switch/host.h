@@ -41,8 +41,6 @@ bool MakePictureSides(TextureImage& img);
 bool HaveTextureReplacements();                        // any PNG in the program or in textures/
 const TextureImage* TextureReplacement(uint64_t hash);  // decoded on first use and kept; null if none
 const TextureImage* TextureOverlay(uint64_t hash);      // textures/<hash>.over.png, drawn over the game's texture
-// deko3d: SMAA 1x over the game's frame before it is scaled to the screen
-bool Smaa();
 // cpu_mhz, gpu_mhz, mem_mhz from the settings (clocks.cpp): name is "cpu", "gpu" or "mem", 0 the system's clock
 void SetClockWanted(const char* name, uint32_t mhz);
 uint32_t ClockWanted(const char* name);

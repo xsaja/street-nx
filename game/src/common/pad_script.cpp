@@ -1,8 +1,9 @@
-// Scripted presses on player 1, added to the real controller, for unattended tests of the same screens on every
+// Scripted presses on player 1 (or 2), added to the real controller, for unattended tests of the same screens on every
 // backend (D3D12, Vulkan on the PC, the Switch). Commands, one a line, # comments, run in order:
 //   BUTTONS [seconds]  held that long (default 0.15), then 0.15 s released; buttons joined by +:
 //                      UP DOWN LEFT RIGHT START BACK L3 R3 A B X Y BLACK WHITE LT RT LS LSD LSL LSR (left stick up, down,
 //                      left, right) RS RSD RSL RSR (right stick)
+//                      P2:BUTTONS on the second pad, plugged in from its first press on
 //   WAIT seconds       nothing pressed
 //   SHOT               the F12 capture of the next frame (screenshots/ beside the exe)
 // From the file STREET_PAD_SCRIPT names at start, and from a file named cmd beside the exe, read and deleted every
@@ -35,6 +36,7 @@ std::deque<Step> g_queue;
 std::string g_held;               // the buttons of the step running
 Clock::time_point g_until{};      // the end of the step running
 Clock::time_point g_next_read{};  // the next look for the cmd file
+bool g_second = false;            // the same for port 1
 bool g_plugged = false;           // a script came: port 0 stays connected from then on, as a real pad would
 
 void Parse(FILE* f, const char* from) {
@@ -88,7 +90,7 @@ void Apply(const std::string& s, input::Pad& p) {
 }  // namespace
 
 void ScriptPad(int port, input::Pad& pad) {
-    if (port != 0) return;
+    if (port > 1) return;
     static bool loaded = false;
     std::lock_guard lock(g_lock);
     Clock::time_point now = Clock::now();
@@ -123,14 +125,16 @@ void ScriptPad(int port, input::Pad& pad) {
             // held, then released as long before the next step
             double held = s.seconds > 0 ? s.seconds : 0.15;
             g_held = s.what;
+            if (g_held.compare(0, 3, "P2:") == 0) g_second = true;
             g_until = now + std::chrono::milliseconds(int64_t(held * 1000));
             g_queue.push_front({"WAIT", 0.15});
         }
     }
     // a pad that only exists while a button is held reads as plugged in and out on every press (FIFA Street then
     // reopens it and drops the press)
-    if (g_plugged) pad.connected = true;
-    if (now < g_until && !g_held.empty()) Apply(g_held, pad);
+    if (port ? g_second : g_plugged) pad.connected = true;
+    const bool second = g_held.compare(0, 3, "P2:") == 0;
+    if (now < g_until && !g_held.empty() && second == (port == 1)) Apply(second ? g_held.substr(3) : g_held, pad);
 }
 
 }  // namespace street

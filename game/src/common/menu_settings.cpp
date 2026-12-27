@@ -17,8 +17,8 @@ namespace {
 std::string Flag(bool on) { return on ? "true" : "false"; }
 std::string Quoted(const std::string& s) { return '"' + s + '"'; }
 
-// face_buttons and smaa belong to the Switch host (switch/main.cpp): read here only to show them
-bool g_letter = true, g_smaa = false;
+// face_buttons belongs to the Switch host (switch/main.cpp): read here only to show it
+bool g_letter = true;
 
 struct Buttons {
     const char* name;
@@ -39,7 +39,7 @@ void SetButtons(const std::string& name) {
 
 }  // namespace
 
-std::atomic<bool> g_zl_triggers{false}, g_unlock_venues{false};
+std::atomic<bool> g_zl_triggers{false}, g_unlock_venues{false}, g_controller_screen{true};
 
 bool ByLetter() { return g_letter; }
 
@@ -48,9 +48,9 @@ void LoadSettings(const void* table) {
     g_show_fps = t["show_fps"].value_or(g_show_fps);
     SetButtons(t["menu_buttons"].value_or(std::string(ButtonsName())));
     g_letter = t["face_buttons"].value_or(std::string("letter")) != "position";
-    g_smaa = t["smaa"].value_or(g_smaa);
     g_zl_triggers = t["triggers"].value_or(std::string("l_r")) == "zl_zr";
     g_unlock_venues = t["unlock_venues"].value_or(false);
+    g_controller_screen = t["controller_screen"].value_or(true);
 }
 
 void SaveSettings(void* table) {
@@ -59,9 +59,9 @@ void SaveSettings(void* table) {
     t.insert("menu_buttons", ButtonsName());
     t.insert("triggers", g_zl_triggers ? "zl_zr" : "l_r");
     t.insert("unlock_venues", g_unlock_venues.load());
+    t.insert("controller_screen", g_controller_screen.load());
     // the Switch host has put its own there already: insert leaves those as they are
     t.insert("face_buttons", g_letter ? "letter" : "position");
-    t.insert("smaa", g_smaa);
 }
 
 void InitSettings() {
@@ -97,9 +97,6 @@ void InitSettings() {
         {"Respecto a la de la pantalla: 720p en portátil y 1080p en TV. Bájala si el juego va lento.",
          "Relative to the screen's: 720p handheld, 1080p docked. Lower it if the game is slow."},
         percent, [&s] { return std::to_string(s.render_percent); }, number(s.render_percent));
-    restart(0, "smaa", {"Suavizado de bordes", "Smooth edges"},
-            {"SMAA. Usa bastante GPU: en TV puede bajar de 60 FPS.",
-             "SMAA. It takes a good part of the GPU: docked, the game may drop below 60 FPS."}, no_yes, Flag(g_smaa));
     add(0, "anisotropic_filtering", {"Filtro anisótropo", "Anisotropic filtering"},
         {"Mantiene nítido el suelo a lo lejos. «Del juego» deja el que pide el propio juego.",
          "Keeps the ground sharp further away. \"Game's own\" leaves what the game asks for."},
@@ -134,6 +131,12 @@ void InitSettings() {
         {"Todas las canchas disponibles, con el truco del propio juego. Vuelve a entrar en la pantalla de canchas para verlo.",
          "Every venue available, with the game's own cheat. Enter the venue screen again to see it."},
         no_yes, [] { return Flag(g_unlock_venues); }, [](const std::string& t) { g_unlock_venues = t == "true"; });
+#ifdef __SWITCH__
+    add(1, "controller_screen", {"Pantalla de mandos", "Controller screen"},
+        {"Abre la pantalla de mandos de la consola al elegir lado, si han cambiado los mandos conectados.",
+         "Opens the console's controller screen on Select Sides, if the connected controllers have changed."},
+        no_yes, [] { return Flag(g_controller_screen); }, [](const std::string& t) { g_controller_screen = t == "true"; });
+#endif
     restart(1, "language", {"Idioma", "Language"},
             {"Automático usa el de la consola. El juego está en español y en inglés.",
              "Automatic follows the console's. The game is in English and Spanish."},

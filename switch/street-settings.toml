@@ -15,10 +15,6 @@ fps_cap = 60
 # shaders, a few seconds) or "vulkan" (NVK, slower). If something looks wrong, try "vulkan".
 renderer = "deko3d"
 
-# deko3d only: true adds SMAA anti-aliasing over each frame (slightly smoother edges). It costs about 5 ms of GPU
-# a frame in handheld; docked it may drop frames. Off by default.
-smaa = false
-
 # deko3d only: true (default) writes each draw's data to CPU-cached memory (faster).
 # If you see broken shapes or flickering with deko3d, try false.
 deko3d_cached_upload = true
@@ -66,6 +62,10 @@ triggers = "l_r"
 # true: every venue available from the start, with the game's own cheat. Nothing is won or written to the saved game;
 # false leaves them as the saved game has them.
 unlock_venues = false
+
+# true: the console's controller screen opens on Select Sides when the connected controllers have changed, to add or
+# reorder players. Never during a match.
+controller_screen = true
 
 # The two buttons that open and close the in-game menu: "minus+r3" (default), "l3+r3" or "plus+minus".
 menu_buttons = "minus+r3"

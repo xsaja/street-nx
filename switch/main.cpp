@@ -74,8 +74,6 @@ bool g_profile = false;
 // frame_pacing: "vsync" (default) lets the screen pace the game when vsync is on and the cap is the refresh rate;
 // "timer" also sleeps the title thread to its own 60 Hz grid, as before
 std::string g_frame_pacing = "vsync";
-// smaa: deko3d's anti-aliasing pass over each frame (off by default: about 4.7 ms of GPU at 960x720)
-bool g_smaa = false;
 // texture_dump: every texture the game uploads written once to textures/dump/ (texture_dump.cpp), for development
 bool g_texture_dump = false;
 }  // namespace
@@ -85,7 +83,6 @@ bool ButtonsByName() { return g_buttons_by_name; }
 bool UseDeko3d() { return g_renderer == "deko3d"; }
 bool DekoCachedUpload() { return g_dk_cached_upload; }
 uint32_t TextureCheckFrames() { return g_texture_check_frames; }
-bool Smaa() { return g_smaa; }
 bool TextureDump() { return g_texture_dump; }
 }  // namespace host
 
@@ -106,7 +103,6 @@ toml::table Table() {
                   {"anisotropic_filtering", int64_t(s.aniso)},
                   {"face_buttons", g_buttons_by_name ? "letter" : "position"},
                   {"renderer", g_renderer},
-                  {"smaa", g_smaa},
                   {"texture_dump", g_texture_dump},
                   {"frame_pacing", g_frame_pacing},
                   {"deko3d_cached_upload", g_dk_cached_upload},
@@ -167,7 +163,6 @@ void Load() {
     g_renderer = t["renderer"].value_or(g_renderer);
     if (g_renderer != "vulkan") g_renderer = "deko3d";
     g_dk_cached_upload = t["deko3d_cached_upload"].value_or(g_dk_cached_upload);
-    g_smaa = t["smaa"].value_or(g_smaa);
     g_texture_dump = t["texture_dump"].value_or(g_texture_dump);
     g_frame_pacing = t["frame_pacing"].value_or(g_frame_pacing);
     if (g_frame_pacing != "timer") g_frame_pacing = "vsync";

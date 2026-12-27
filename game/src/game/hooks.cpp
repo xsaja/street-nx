@@ -13,8 +13,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <string_view>
 #include <thread>
 
+#include "../common/menu.h"
+#include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
 
@@ -152,6 +155,25 @@ X86_FUNC(sub_0016F774) {
     const uint32_t size = plain ? X86_MEM8(from + 2) << 16 | X86_MEM8(from + 3) << 8 | X86_MEM8(from + 4) : 0;
     __imp__sub_0016F774(ctx, base);
     if (size) street::PadLines(base + to, size);
+}
+
+// A menu's movie is loaded, by its name: which screen comes. Select Sides is where a second player joins; the loading
+// screen starts a match and the main menu ends it.
+X86_EXTERN_FUNC(__imp__sub_000A2BB0);
+X86_FUNC(sub_000A2BB0) {
+    const std::string_view name = reinterpret_cast<const char*>(base + X86_MEM32(ctx.esp + 4));
+    static bool match = false;
+    const auto is = [&](std::string_view s) { return name.substr(0, s.size()) == s; };
+    if (is("f_LOADING") || is("f_INGAME")) match = true;
+    else if (is("f_MAIN") || is("f_BOOT")) match = false;
+    const bool sides = !match && name == "f_GAME_i_0100";
+#ifdef __SWITCH__
+    input::SetMatch(match);
+    if (sides && menu::g_controller_screen) input::AskControllers();
+#else
+    if (sides) LOGR("input: Select Sides, where the console's controller screen opens");
+#endif
+    __imp__sub_000A2BB0(ctx, base);
 }
 
 X86_EXTERN_FUNC(__imp__sub_001316F0);

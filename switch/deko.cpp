@@ -53,8 +53,6 @@ namespace gpu {
 namespace {
 
 #include "gfx_common.h"
-#include "../third_party/smaa/AreaTex.h"
-#include "../third_party/smaa/SearchTex.h"
 
 // the gate StopRendering closes at exit: every public entry holds it while it records, and does nothing once closed
 std::mutex g_gate;
@@ -111,81 +109,6 @@ O vs(uint id : SV_VertexID) {
     return o;
 }
 float psmain(O i) : SV_Depth { return img.SampleLevel(ps, i.uv, 0); }
-)";
-
-// SMAA 1x (third_party/smaa, MIT) over the game's frame before it is scaled to the screen: luma edges, blending
-// weights, then the neighborhood blend. Every read linear and clamped, as SMAA asks; the sampler comes with each
-// texture's handle, smaa_ls only names one. SMAA hands its textures to functions, which SPIR-V to GLSL cannot tie back
-// to a binding: the texture parameters become unused ints and the reads go to the global of the same name
-// (smaa_colorTex...), at the register each pass binds it to. The ones only unused functions name are never bound.
-const char* kSmaaHlsl = R"(
-cbuffer S : register(b1) { float4 smaa_rt; };
-#define SMAA_RT_METRICS smaa_rt
-#define SMAA_CUSTOM_SL 1
-#define SMAA_PRESET_HIGH 1
-SamplerState smaa_ls : register(s0);
-Texture2D smaa_colorTex : register(t0);
-Texture2D smaa_edgesTex : register(t0);
-Texture2D smaa_areaTex : register(t1);
-Texture2D smaa_searchTex : register(t2);
-Texture2D smaa_blendTex : register(t1);
-Texture2D smaa_tex : register(t3);
-Texture2D smaa_depthTex : register(t3);
-Texture2D smaa_predicationTex : register(t3);
-Texture2D smaa_velocityTex : register(t3);
-Texture2D smaa_currentColorTex : register(t3);
-Texture2D smaa_previousColorTex : register(t3);
-#define SMAATexture2D(tex) int tex##_unused
-#define SMAATexturePass2D(tex) 0
-#define SMAASampleLevelZero(tex, coord) smaa_##tex.SampleLevel(smaa_ls, coord, 0)
-#define SMAASampleLevelZeroPoint(tex, coord) smaa_##tex.SampleLevel(smaa_ls, coord, 0)
-#define SMAASampleLevelZeroOffset(tex, coord, offset) smaa_##tex.SampleLevel(smaa_ls, coord, 0, offset)
-#define SMAASample(tex, coord) smaa_##tex.SampleLevel(smaa_ls, coord, 0)
-#define SMAASamplePoint(tex, coord) smaa_##tex.SampleLevel(smaa_ls, coord, 0)
-#define SMAASampleOffset(tex, coord, offset) smaa_##tex.SampleLevel(smaa_ls, coord, 0, offset)
-#define SMAA_FLATTEN [flatten]
-#define SMAA_BRANCH [branch]
-)"
-#include "../third_party/smaa/SMAA.hlsl.inc"
-R"(
-struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; float2 pix : TEXCOORD1; float4 o0 : TEXCOORD2;
-           float4 o1 : TEXCOORD3; float4 o2 : TEXCOORD4; };
-V Full(uint id) {
-    V o = (V)0;
-    o.uv = float2((id << 1) & 2, id & 2);
-    o.p = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
-    return o;
-}
-V edge_vs(uint id : SV_VertexID) {
-    V o = Full(id);
-    float4 off[3];
-    SMAAEdgeDetectionVS(o.uv, off);
-    o.o0 = off[0]; o.o1 = off[1]; o.o2 = off[2];
-    return o;
-}
-float4 edge_ps(V i) : SV_Target {
-    float4 off[3] = {i.o0, i.o1, i.o2};
-    return float4(SMAALumaEdgeDetectionPS(i.uv, off, 0), 0, 0);
-}
-V weight_vs(uint id : SV_VertexID) {
-    V o = Full(id);
-    float4 off[3];
-    SMAABlendingWeightCalculationVS(o.uv, o.pix, off);
-    o.o0 = off[0]; o.o1 = off[1]; o.o2 = off[2];
-    return o;
-}
-float4 weight_ps(V i) : SV_Target {
-    float4 off[3] = {i.o0, i.o1, i.o2};
-    return SMAABlendingWeightCalculationPS(i.uv, i.pix, off, 0, 0, 0, float4(0, 0, 0, 0));
-}
-V blend_vs(uint id : SV_VertexID) {
-    V o = Full(id);
-    float4 off;
-    SMAANeighborhoodBlendingVS(o.uv, off);
-    o.o0 = off;
-    return o;
-}
-float4 blend_ps(V i) : SV_Target { return float4(SMAANeighborhoodBlendingPS(i.uv, i.o0, 0, 0).rgb, 1); }
 )";
 
 // ImGui's triangles: positions in pixels, the font's coverage in the texture's alpha
@@ -532,14 +455,11 @@ private:
     void DrawFrame(Image* src, int image);
     void InitUi();
     void DrawUi(int image);
-    Image* Smaa(Image& src);
-    void SmaaShaders();
-    bool SmaaPass(int pass, Image& dst, Image* const* tex, uint32_t n, const float rt[4]);
     void UploadGammaRamp();
     void ReleaseOldTextures();
     void ApplySettings();
     void ReadTiming(uint32_t slot);
-    void SaveShot(Target& t, Image* shown);
+    void SaveShot(Target& t);
     void SyncLocked(uint32_t data);
     void LogPerf();
 
@@ -611,10 +531,6 @@ private:
     const DkShader* ui_shaders_[2] = {};
     bool ui_ = false;
     double fps_ = 0;
-    // SMAA (host::Smaa): its targets at the game frame's scaled size, its two lookup tables, its three shader pairs
-    Image smaa_edges_, smaa_blend_, smaa_out_, smaa_area_, smaa_search_;
-    const DkShader* smaa_shaders_[6] = {};
-    bool smaa_failed_ = false;
     uint8_t ramp_[768] = {};
     bool ramp_dirty_ = false;
     bool gamma_ = false;
@@ -698,7 +614,6 @@ bool DekoBackend::Init(uint32_t width, uint32_t height) {
     Submit(true);
     Precompile();
     InitUi();
-    if (host::Smaa()) SmaaShaders();
     LOGR("deko3d: ready (guest %ux%u)", guest_w_, guest_h_);
     return true;
 }
@@ -2223,110 +2138,6 @@ void DekoBackend::DrawUi(int image) {
     }
 }
 
-// SMAA over src (the front target at its scaled size) into smaa_out_; null when it cannot run, and the frame is shown
-// as it is. Any shader that does not compile turns it off for the session.
-Image* DekoBackend::Smaa(Image& src) {
-    if (smaa_failed_) return nullptr;
-    if (!smaa_area_) {
-        std::vector<uint8_t> area(size_t(AREATEX_WIDTH) * AREATEX_HEIGHT * 4), search(size_t(SEARCHTEX_SIZE) * 4);
-        for (size_t i = 0; i < size_t(AREATEX_WIDTH) * AREATEX_HEIGHT; i++) {
-            area[i * 4 + 2] = areaTexBytes[i * 2];  // BGRA: the table's R and G read back as .r and .g
-            area[i * 4 + 1] = areaTexBytes[i * 2 + 1];
-            area[i * 4 + 3] = 255;
-        }
-        for (size_t i = 0; i < SEARCHTEX_SIZE; i++) {
-            search[i * 4 + 2] = searchTexBytes[i];
-            search[i * 4 + 3] = 255;
-        }
-        if (!PixelImage(smaa_area_, area, AREATEX_WIDTH * 4, AREATEX_WIDTH, AREATEX_HEIGHT) ||
-            !PixelImage(smaa_search_, search, SEARCHTEX_WIDTH * 4, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT)) {
-            LOGE("deko3d: SMAA tables could not be made: SMAA off");
-            smaa_failed_ = true;
-            return nullptr;
-        }
-    }
-    if (!smaa_out_ || smaa_out_.w != src.w || smaa_out_.h != src.h) {
-        for (Image* im : {&smaa_edges_, &smaa_blend_, &smaa_out_}) {
-            Retire(*im);
-            if (!CreateImage(*im, kBgra, src.w, src.h, 1, 1, 1, true)) {
-                LOGE("deko3d: SMAA targets could not be made: SMAA off");
-                smaa_failed_ = true;
-                return nullptr;
-            }
-        }
-        LOGR("deko3d: SMAA at %ux%u", src.w, src.h);
-    }
-    const float rt[4] = {1.0f / float(src.w), 1.0f / float(src.h), float(src.w), float(src.h)};
-    Image* const edge_in[] = {&src};
-    Image* const weight_in[] = {&smaa_edges_, &smaa_area_, &smaa_search_};
-    Image* const blend_in[] = {&src, &smaa_blend_};
-    if (!SmaaPass(0, smaa_edges_, edge_in, 1, rt) || !SmaaPass(1, smaa_blend_, weight_in, 3, rt) ||
-        !SmaaPass(2, smaa_out_, blend_in, 2, rt))
-        return nullptr;
-    return &smaa_out_;
-}
-
-// SMAA's six shaders, from Init: the first start compiles them (uam takes seconds on the console, and a frame that long
-// let a game thread run ahead into an object not made yet), later starts load them from the shader cache
-void DekoBackend::SmaaShaders() {
-    static const char* const kEntries[6] = {"edge_vs", "edge_ps", "weight_vs", "weight_ps", "blend_vs", "blend_ps"};
-    const std::string src = kSmaaHlsl;
-    uint64_t t0 = TickNs();
-    for (int i = 0; i < 6; i++) {
-        uint64_t h;
-        smaa_shaders_[i] = Module(src, kEntries[i], i % 2 ? vkshader::Stage::Pixel : vkshader::Stage::Vertex, h);
-        if (!smaa_shaders_[i]) {
-            LOGE("deko3d: SMAA %s does not compile: SMAA off", kEntries[i]);
-            smaa_failed_ = true;
-            return;
-        }
-    }
-    LOGR("deko3d: SMAA shaders ready in %.2f s", (TickNs() - t0) / 1e9);
-}
-
-// one SMAA pass, a full screen triangle into dst: 0 edges, 1 blending weights (both cleared first), 2 the blend
-bool DekoBackend::SmaaPass(int pass, Image& dst, Image* const* tex, uint32_t n, const float rt[4]) {
-    const DkShader* vs = smaa_shaders_[pass * 2];
-    const DkShader* ps = smaa_shaders_[pass * 2 + 1];
-    if (!vs || !ps) {
-        smaa_failed_ = true;
-        return false;
-    }
-    Upload cb = Constants(rt, sizeof(float) * 4);
-    BeginRender(&dst, nullptr);
-    for (uint32_t i = 0; i < n; i++) Sample(*tex[i]);
-    Barrier();
-    DkCmdBuf cmd = Cb();
-    SetScissor(0, 0, int32_t(dst.w), int32_t(dst.h));
-    if (pass < 2) dkCmdBufClearColorFloat(cmd, 0, DkColorMask_RGBA, 0, 0, 0, 0);
-    const DkShader* pair[] = {vs, ps};
-    dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, pair, 2);
-    dkCmdBufBindUniformBuffer(cmd, DkStage_Vertex, 1, cb.gpu, kUboRange);
-    dkCmdBufBindUniformBuffer(cmd, DkStage_Fragment, 1, cb.gpu, kUboRange);
-    DkResHandle handles[3];
-    for (uint32_t i = 0; i < n; i++) handles[i] = dkMakeTextureHandle(tex[i]->desc, linear_);
-    dkCmdBufBindTextures(cmd, DkStage_Fragment, 0, handles, n);
-    DkRasterizerState rs;
-    dkRasterizerStateDefaults(&rs);
-    rs.cullMode = DkFace_None;
-    dkCmdBufBindRasterizerState(cmd, &rs);
-    DkDepthStencilState ds;
-    dkDepthStencilStateDefaults(&ds);
-    ds.depthTestEnable = ds.depthWriteEnable = false;
-    dkCmdBufBindDepthStencilState(cmd, &ds);
-    DkColorState cs;
-    dkColorStateDefaults(&cs);
-    dkCmdBufBindColorState(cmd, &cs);
-    DkColorWriteState cw;
-    dkColorWriteStateDefaults(&cw);
-    dkCmdBufBindColorWriteState(cmd, &cw);
-    dkCmdBufBindVtxAttribState(cmd, nullptr, 0);
-    dkCmdBufBindVtxBufferState(cmd, nullptr, 0);
-    SetViewport(0, 0, float(dst.w), float(dst.h));
-    dkCmdBufDraw(cmd, DkPrimitive_Triangles, 3, 1, 0, 0);
-    return true;
-}
-
 void DekoBackend::UploadGammaRamp() {
     ramp_dirty_ = false;
     Upload u = Reserve(256 * 4, 256);
@@ -2378,12 +2189,11 @@ void DekoBackend::ApplySettings() {
 }
 
 // STREET: the F12 capture (the pad script's SHOT): the frame at the game's size, as vulkan.cpp's but without the gamma
-// ramp, read back from the front target; with SMAA, its result at the scaled size
-void DekoBackend::SaveShot(Target& t, Image* shown) {
+// ramp, read back from the front target
+void DekoBackend::SaveShot(Target& t) {
     Image down;
-    bool smaa = shown && shown != &t.img;
-    Image* src = smaa ? shown : CopySource(t, down);
-    uint32_t w = smaa ? shown->w : t.gw, h = smaa ? shown->h : t.gh;
+    Image* src = CopySource(t, down);
+    const uint32_t w = t.gw, h = t.gh;
     std::vector<uint8_t> px;
     bool ok = src && ReadBack(*src, w, h, px);
     Retire(down);
@@ -2426,10 +2236,7 @@ void DekoBackend::Present(const Surface& front) {
     last_present_ns_ = now_ns;
     Target* t = EnsureTarget(front, false);
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
-    Image* shown = t ? &t->img : nullptr;
-    if (t && host::Smaa())
-        if (Image* aa = Smaa(t->img)) shown = aa;
-    if (t && gpu::g_screenshot.exchange(false)) SaveShot(*t, shown);
+    if (t && gpu::g_screenshot.exchange(false)) SaveShot(*t);
     if (ramp_dirty_) UploadGammaRamp();
     EnsureSwapchain();
     // the frame's draws go to the GPU before the acquire, which makes the queue wait for the screen's image: the GPU
@@ -2442,7 +2249,7 @@ void DekoBackend::Present(const Surface& front) {
     int image = swapchain_.Acquire();
     last_acquire_ns_ = TickNs() - ta;
     phase_ns_[kPhAcquire] += last_acquire_ns_;
-    DrawFrame(shown, image);
+    DrawFrame(t ? &t->img : nullptr, image);
     DrawUi(image);
     uint64_t tp = TickNs();
     core_.EndWork();

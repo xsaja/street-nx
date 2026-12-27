@@ -341,6 +341,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    // STREET: a font with accents, at the sizes the in-game menu writes in (the Switch uses the console's own)
+    for (float px : {19.0f, 22.0f, 28.0f, 33.0f, 42.0f})
+        if (GetFileAttributesW(L"C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES)
+            io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", px);
     ImGui_ImplWin32_Init(app::g_hwnd);
     SetTimer(app::g_hwnd, app::kCursorTimer, 100, nullptr);
 

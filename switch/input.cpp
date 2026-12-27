@@ -1,8 +1,8 @@
 // controllers through libnx's HID: the handheld Joy-Cons or a pair/Pro Controller as player 1, players 2-4 on their
-// own pads. The face buttons by position by default, as an Xbox pad lies under the hand (MVP throws to the bases by
-// the diamond they make): bottom B is the Xbox A, right A is B, left Y is X, top X is Y. buttons_by_name = true in the
-// settings maps them by letter instead. L and R are the triggers, which the game shows as L and R; ZL and ZR the
-// white and black buttons; + is Start and - is Back.
+// own pads. The face buttons by letter by default: A is the game's A. face_buttons = "position" in the settings maps
+// them as they lie on an Xbox pad: bottom B is the Xbox A, right A is B, left Y is X, top X is Y. L and R are the
+// triggers, which the game shows as L and R, ZL and ZR the white and black buttons; triggers = "zl_zr" swaps the pairs.
+// + is Start and - is Back.
 #include "core/input.h"
 
 #include <switch.h>
@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "app/app.h"
+#include "common/menu.h"
 #include "core/log.h"
 #include "host.h"
 
@@ -42,6 +43,7 @@ void Read(PadState& s, Pad& p) {
                                 HidNpadButton_ZR, HidNpadButton_ZL, HidNpadButton_L, HidNpadButton_R};
     const u64* map = host::ButtonsByName() ? kByName : kByPosition;
     for (int i = 0; i < 8; i++) p.analog[i] = (b & map[i]) ? 0xFF : 0;
+    if (menu::g_zl_triggers) std::swap(p.analog[4], p.analog[7]), std::swap(p.analog[5], p.analog[6]);
     // libnx's sticks are +-32767 with up positive, as the console's
     HidAnalogStickState l = padGetStickPos(&s, 0), r = padGetStickPos(&s, 1);
     p.lx = int16_t(std::clamp(l.x, -32767, 32767));

@@ -25,11 +25,13 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
 
 #include <dxgiformat.h>
+#include <imgui.h>
 
 #include "app/app.h"
 #include "core/log.h"
@@ -40,6 +42,7 @@
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
 #include "host.h"
+#include "common/menu.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 #include "uam_api.h"
@@ -185,6 +188,27 @@ V blend_vs(uint id : SV_VertexID) {
 float4 blend_ps(V i) : SV_Target { return float4(SMAANeighborhoodBlendingPS(i.uv, i.o0, 0, 0).rgb, 1); }
 )";
 
+// ImGui's triangles: positions in pixels, the font's coverage in the texture's alpha
+const char* kUiHlsl = R"(
+cbuffer B : register(b1) { float4 scale; };
+Texture2D img : register(t0);
+SamplerState ls : register(s0);
+struct I {
+    float2 v0 : ATTR0;
+    float2 v1 : ATTR1;
+    float4 v2 : ATTR2;
+};
+struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; float4 c : TEXCOORD1; };
+O ui_vs(I i) {
+    O o;
+    o.p = float4(i.v0.x * scale.x - 1, 1 - i.v0.y * scale.y, 0, 1);
+    o.uv = i.v1;
+    o.c = i.v2;
+    return o;
+}
+float4 ui_ps(O i) : SV_Target { return i.c * img.SampleLevel(ls, i.uv, 0); }
+)";
+
 // ---- the console's values as deko3d's
 
 DkBlendFactor Blend(uint32_t v, bool alpha) {
@@ -328,6 +352,8 @@ struct Tex {
     uint64_t sampled = 0;  // MemSigSampled ^ epoch ^ palette as of the last whole check
     uint64_t frame = 0;
     uint64_t palette = 0;
+    bool replaced = false;  // the image holds a pack's PNG
+    float sides = 1;        // host::TextureImage's
 };
 
 struct Shader {
@@ -493,6 +519,8 @@ private:
     uint32_t BindGuestTexture(const State& s, int stage, const TextureDesc& d, const FormatInfo& fi, DrawTextures& stages);
     bool CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key);
     void UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours);
+    bool UploadPacked(Tex& t, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                      uint64_t palette_hash, uint64_t key);
     uint32_t StageSampler(const State& s, int i, const DrawTextures& stages, bool clamp);
     uint32_t StageSamplerMake(const State& s, int i, const DrawTextures& stages, bool clamp);
     void BindState(const State& s, const Assembled& a, const DrawShaders& sh);
@@ -502,6 +530,8 @@ private:
     // present
     void EnsureSwapchain();
     void DrawFrame(Image* src, int image);
+    void InitUi();
+    void DrawUi(int image);
     Image* Smaa(Image& src);
     void SmaaShaders();
     bool SmaaPass(int pass, Image& dst, Image* const* tex, uint32_t n, const float rt[4]);
@@ -549,7 +579,7 @@ private:
         TexInfo info;
         DkImageFormat fmt{};
         bool is_rt = false, blur = false;
-        float k = 1, wide = 0;
+        float k = 1, wide = 0, sides = 1;
         Image* img = nullptr;
     };
     StageMemo stage_memo_[4];
@@ -576,6 +606,11 @@ private:
     std::filesystem::path cache_dir_;
     Image lut_;
     Image dummy_[3];  // 2D, 3D, cube
+    // the menu (menu.cpp): ImGui's font atlas and its shaders; without them there is none
+    Image ui_font_;
+    const DkShader* ui_shaders_[2] = {};
+    bool ui_ = false;
+    double fps_ = 0;
     // SMAA (host::Smaa): its targets at the game frame's scaled size, its two lookup tables, its three shader pairs
     Image smaa_edges_, smaa_blend_, smaa_out_, smaa_area_, smaa_search_;
     const DkShader* smaa_shaders_[6] = {};
@@ -662,6 +697,7 @@ bool DekoBackend::Init(uint32_t width, uint32_t height) {
     Hazard(true);
     Submit(true);
     Precompile();
+    InitUi();
     if (host::Smaa()) SmaaShaders();
     LOGR("deko3d: ready (guest %ux%u)", guest_w_, guest_h_);
     return true;
@@ -1054,6 +1090,7 @@ DkSampler BorderSampler(DkSampler s, uint32_t argb) {
 }
 
 uint32_t DekoBackend::StageSampler(const State& s, int i, const DrawTextures& stages, bool clamp) {
+    if (stages.sides[i] > 1) return StageSamplerMake(s, i, stages, clamp);
     SamplerMemo& m = sampler_memo_[i];
     const auto& tss = s.tss[size_t(i)];
     uint32_t levels = stages.levels[i], func = s.rs[kRsShadowFunc], aniso_set = app::Get().aniso;
@@ -1088,6 +1125,7 @@ uint32_t DekoBackend::StageSamplerMake(const State& s, int i, const DrawTextures
     if (aniso && lin(min) && mipped && !stages.info[i].shadow) an = aniso;
     sd.maxAnisotropy = float(std::min<uint32_t>(an, 16));
     uint32_t u = t[kTssAddressU], v = t[kTssAddressV];
+    if (stages.sides[i] > 1) u = kTaddressWrap, clamp = false;  // the left side is at the texture's far end (Sided)
     sd.wrapMode[0] = Wrap(clamp && u == kTaddressWrap ? kTaddressClamp : u);
     sd.wrapMode[1] = Wrap(clamp && v == kTaddressWrap ? kTaddressClamp : v);
     sd.wrapMode[2] = Wrap(t[kTssAddressW]);
@@ -1450,6 +1488,30 @@ void DekoBackend::UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo&
     AfterCopy(tx.img);
 }
 
+// a pack's PNG (texture_pack.cpp) uploaded in place of the content, else the content; the image is made again when
+// one follows the other. False when the image could not be made (the texture is gone, as after CreateTexture)
+bool DekoBackend::UploadPacked(Tex& t, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                       uint64_t palette_hash, uint64_t key) {
+    TextureDesc rd;
+    const host::TextureImage* r = PackReplacement(d, fi, p, colours, palette_hash, rd);
+    const bool remake = r ? !t.replaced || t.img.w != r->w || t.img.h != r->h : t.replaced;
+    if (remake) {
+        const uint64_t sig = t.sig, frame = t.frame, palette = t.palette;
+        const uint64_t sampled = t.sampled;
+        if (!CreateTexture(t, r ? rd : d, r ? Format(rd.format) : fi, key)) return false;
+        t.d = d;  // SameTexture keeps comparing with the game's description
+        t.sig = sig;
+        t.frame = frame;
+        t.palette = palette;
+        t.sampled = sampled;
+        t.replaced = r != nullptr;
+    }
+    t.sides = r ? r->sides : 1;
+    if (r) UploadTexture(t, rd, Format(rd.format), r->bgra.data(), nullptr);
+    else UploadTexture(t, d, fi, p, colours);
+    return true;
+}
+
 uint32_t DekoBackend::BindGuestTexture(const State& s, int stage, const TextureDesc& d, const FormatInfo& fi,
                                        DrawTextures& stages) {
     TexInfo& info = stages.info[stage];
@@ -1482,12 +1544,16 @@ uint32_t DekoBackend::BindGuestTexture(const State& s, int stage, const TextureD
             t.sig = sig;
             tex_uploads_++;
             tex_upload_bytes_ += total;
-            UploadTexture(t, d, fi, static_cast<const uint8_t*>(kernel::HostPtr(d.data)), palette.va ? palette.colours : nullptr);
+            const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
+            const uint32_t* colours = palette.va ? palette.colours : nullptr;
+            if (!UploadPacked(t, d, fi, p, colours, palette.hash, key)) return 0;
+            if (host::TextureDump()) DumpGuestTexture(d, fi, p, colours, palette.hash);
         }
     }
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
     stages.fmt[stage] = t.fmt;
     stages.levels[stage] = t.levels;
+    stages.sides[stage] = t.sides;
     stage_img_[stage] = &t.img;
     return t.img.desc;
 }
@@ -1499,6 +1565,7 @@ uint32_t DekoBackend::BindTexture(const State& s, int stage, DrawTextures& stage
     stages.rt[stage] = false;
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
+    stages.sides[stage] = 1;
     stages.fmt[stage] = kBgra;
     stages.levels[stage] = 1;
     TextureDesc d;
@@ -1528,6 +1595,7 @@ bool DekoBackend::BindStageTextures(const State& s, DrawTextures& stages) {
             stages.rt[i] = m.is_rt;
             stages.k[i] = m.k;
             stages.wide[i] = m.wide;
+            stages.sides[i] = m.sides;
             stages.blur[i] = m.blur;
             stage_img_[i] = m.img;
             stage_memo_hits_++;
@@ -1551,6 +1619,7 @@ bool DekoBackend::BindStageTextures(const State& s, DrawTextures& stages) {
         m.is_rt = stages.rt[i];
         m.k = stages.k[i];
         m.wide = stages.wide[i];
+        m.sides = stages.sides[i];
         m.blur = stages.blur[i];
         m.img = stage_img_[i];
         stage_memo_misses_++;
@@ -1696,6 +1765,8 @@ void DekoBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t c
 
     GuestExtent size;
     SurfaceSize(draw_rt_ ? s.rt : s.zs, size.w, size.h);
+    PictureSides sides;
+    if (!sides.Begin(s, a, stages.sides[0], size.w, size.h)) return;
     DrawConstants c{};
     FillSurfaceConstants(s, size, c);
     if (a.topology == Topology::Points) {
@@ -1721,6 +1792,7 @@ void DekoBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t c
         const VertexBuffer& b = a.buffers[i];
         Upload v = Reserve(std::max<uint32_t>(b.bytes, 4), 16);
         if (b.src && b.bytes) std::memcpy(v.cpu, b.src, b.bytes);
+        sides.Widen(i, v.cpu, b);
         upload_bytes_ += b.bytes;
         vbuf[i] = v.gpu;
     }
@@ -2047,6 +2119,110 @@ void DekoBackend::DrawFrame(Image* src, int image) {
     dkCmdBufDraw(cmd, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
 
+// the menu's font atlas (made by main.cpp's InitUi) and shaders
+void DekoBackend::InitUi() {
+    std::lock_guard lock(app::UiLock());
+    unsigned char* px = nullptr;
+    int w = 0, h = 0;
+    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&px, &w, &h);
+    if (!px || !PixelImage(ui_font_, std::vector<uint8_t>(px, px + size_t(w) * h * 4), uint32_t(w) * 4, uint32_t(w), uint32_t(h))) {
+        LOGE("deko3d: no font atlas: no menu");
+        return;
+    }
+    uint64_t hash;
+    ui_shaders_[0] = Module(kUiHlsl, "ui_vs", vkshader::Stage::Vertex, hash);
+    ui_shaders_[1] = Module(kUiHlsl, "ui_ps", vkshader::Stage::Pixel, hash);
+    ui_ = ui_shaders_[0] && ui_shaders_[1];
+    LOGR("deko3d: menu %s (font atlas %dx%d)", ui_ ? "ready" : "off, its shaders do not compile", w, h);
+}
+
+// ImGui's frame over the swapchain image DrawFrame left bound
+void DekoBackend::DrawUi(int image) {
+    if (!ui_ || !app::kGame.ui || !menu::Visible()) return;
+    std::lock_guard lock(app::UiLock());
+    ui::NewFrame(float(swap_w_), float(swap_h_));
+    ImGui::NewFrame();
+    app::kGame.ui(fps_);
+    ImGui::Render();
+    const ImDrawData* dd = ImGui::GetDrawData();
+    if (!dd || dd->TotalIdxCount <= 0 || dd->TotalVtxCount <= 0) return;
+    const uint32_t vbytes = uint32_t(dd->TotalVtxCount) * sizeof(ImDrawVert);
+    const uint32_t ibytes = uint32_t(dd->TotalIdxCount) * sizeof(ImDrawIdx);
+    // one reservation for the three: a full ring ends the slot, and what was reserved before would be lost
+    const uint32_t vat = (kUboRange + 255) & ~255u, iat = (vat + vbytes + 255) & ~255u;
+    Upload u = Reserve(iat + ibytes, DK_UNIFORM_BUF_ALIGNMENT);
+    if (!u) return;
+    const float scale[4] = {2.0f / float(swap_w_), 2.0f / float(swap_h_), 0, 0};
+    std::memcpy(u.cpu, scale, sizeof(scale));
+    uint32_t vo = vat, io = iat;
+    for (const ImDrawList* l : dd->CmdLists) {
+        std::memcpy(u.cpu + vo, l->VtxBuffer.Data, size_t(l->VtxBuffer.Size) * sizeof(ImDrawVert));
+        std::memcpy(u.cpu + io, l->IdxBuffer.Data, size_t(l->IdxBuffer.Size) * sizeof(ImDrawIdx));
+        vo += uint32_t(l->VtxBuffer.Size) * sizeof(ImDrawVert);
+        io += uint32_t(l->IdxBuffer.Size) * sizeof(ImDrawIdx);
+    }
+    Sample(ui_font_);
+    Barrier();
+    DkCmdBuf cmd = Cb();
+    DkImageView v;
+    dkImageViewDefaults(&v, &swapchain_.Image(image));
+    dkCmdBufBindRenderTarget(cmd, &v, nullptr);
+    rendering_ = false;
+    dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, ui_shaders_, 2);
+    dkCmdBufBindUniformBuffer(cmd, DkStage_Vertex, 1, u.gpu, kUboRange);
+    const DkResHandle tex = dkMakeTextureHandle(ui_font_.desc, linear_);
+    dkCmdBufBindTextures(cmd, DkStage_Fragment, 0, &tex, 1);
+    DkRasterizerState rs;
+    dkRasterizerStateDefaults(&rs);
+    rs.cullMode = DkFace_None;
+    dkCmdBufBindRasterizerState(cmd, &rs);
+    DkDepthStencilState ds;
+    dkDepthStencilStateDefaults(&ds);
+    ds.depthTestEnable = ds.depthWriteEnable = false;
+    dkCmdBufBindDepthStencilState(cmd, &ds);
+    DkColorState cs;
+    dkColorStateDefaults(&cs);
+    cs.blendEnableMask = 1;
+    dkCmdBufBindColorState(cmd, &cs);
+    DkBlendState bs;
+    dkBlendStateDefaults(&bs);
+    bs.colorBlendOp = bs.alphaBlendOp = DkBlendOp_Add;
+    bs.srcColorBlendFactor = DkBlendFactor_SrcAlpha;
+    bs.dstColorBlendFactor = DkBlendFactor_InvSrcAlpha;
+    bs.srcAlphaBlendFactor = DkBlendFactor_Zero;  // the screen's image stays opaque
+    bs.dstAlphaBlendFactor = DkBlendFactor_One;
+    dkCmdBufBindBlendState(cmd, 0, &bs);
+    DkColorWriteState cw;
+    dkColorWriteStateDefaults(&cw);
+    dkCmdBufBindColorWriteState(cmd, &cw);
+    DkVtxAttribState at[3];
+    std::memset(at, 0, sizeof(at));
+    at[0].offset = offsetof(ImDrawVert, pos);
+    VertexFormat(DXGI_FORMAT_R32G32_FLOAT, at[0]);
+    at[1].offset = offsetof(ImDrawVert, uv);
+    VertexFormat(DXGI_FORMAT_R32G32_FLOAT, at[1]);
+    at[2].offset = offsetof(ImDrawVert, col);
+    VertexFormat(DXGI_FORMAT_R8G8B8A8_UNORM, at[2]);
+    dkCmdBufBindVtxAttribState(cmd, at, 3);
+    const DkVtxBufferState vb = {sizeof(ImDrawVert), 0};
+    dkCmdBufBindVtxBufferState(cmd, &vb, 1);
+    dkCmdBufBindVtxBuffer(cmd, 0, u.gpu + vat, vbytes);
+    dkCmdBufBindIdxBuffer(cmd, sizeof(ImDrawIdx) == 2 ? DkIdxFormat_Uint16 : DkIdxFormat_Uint32, u.gpu + iat);
+    SetViewport(0, 0, float(swap_w_), float(swap_h_));
+    uint32_t base = 0, first = 0;
+    for (const ImDrawList* l : dd->CmdLists) {
+        for (const ImDrawCmd& c : l->CmdBuffer) {
+            if (c.UserCallback || !c.ElemCount || c.ClipRect.z <= c.ClipRect.x || c.ClipRect.w <= c.ClipRect.y) continue;
+            SetScissor(int32_t(c.ClipRect.x), int32_t(c.ClipRect.y), std::min(int32_t(c.ClipRect.z), int32_t(swap_w_)),
+                       std::min(int32_t(c.ClipRect.w), int32_t(swap_h_)));
+            dkCmdBufDrawIndexed(cmd, DkPrimitive_Triangles, c.ElemCount, 1, first + c.IdxOffset,
+                                int32_t(base + c.VtxOffset), 0);
+        }
+        base += uint32_t(l->VtxBuffer.Size);
+        first += uint32_t(l->IdxBuffer.Size);
+    }
+}
+
 // SMAA over src (the front target at its scaled size) into smaa_out_; null when it cannot run, and the frame is shown
 // as it is. Any shader that does not compile turns it off for the session.
 Image* DekoBackend::Smaa(Image& src) {
@@ -2267,6 +2443,7 @@ void DekoBackend::Present(const Surface& front) {
     last_acquire_ns_ = TickNs() - ta;
     phase_ns_[kPhAcquire] += last_acquire_ns_;
     DrawFrame(shown, image);
+    DrawUi(image);
     uint64_t tp = TickNs();
     core_.EndWork();
     swapchain_.Present(image);
@@ -2293,6 +2470,7 @@ void DekoBackend::LogPerf() {
     if (overlay_el >= 1.0) {
         double fps1 = double(presents_ - overlay_frames) / overlay_el;
         overlay_avg[overlay_at++ % 10] = fps1;
+        fps_ = fps1;
         int n10 = std::min(overlay_at, 10);
         double sum = 0;
         for (int i = 0; i < n10; i++) sum += overlay_avg[i];

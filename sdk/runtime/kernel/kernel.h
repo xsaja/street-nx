@@ -187,6 +187,9 @@ bool DeleteSymbolicLink(const std::string& link);
 std::string QuerySymbolicLink(const std::string& link);
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle);  // host path or empty
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out);  // from a host folder or the disc image
+// STREET: the game's own say over a small file of its disc (2 MB or less) when it is first read; the size must stay
+using FilePatch = void (*)(const std::string& name, std::vector<uint8_t>& bytes);
+extern FilePatch g_file_patch;
 
 // boot
 bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::string& game_dir, const std::string& data_dir);

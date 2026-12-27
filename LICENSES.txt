@@ -1876,6 +1876,11 @@ licence (MIT, xboxrecomp/LICENSE) and the LGPL-2.1 files it lists in
 xboxrecomp/NOTICE. See NOTICE.md for everyone whose work this builds on.
 
 
+==================== Input Prompts (Kenney, https://kenney.nl): the button icons in switch/textures are drawn from them ====================
+
+Creative Commons Zero (CC0 1.0), public domain: https://creativecommons.org/publicdomain/zero/1.0/
+
+
 ==================== Zstandard (from devkitPro portlibs) ====================
 
 BSD License

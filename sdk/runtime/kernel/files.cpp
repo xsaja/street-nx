@@ -529,6 +529,8 @@ static uint64_t Offset(File& f, uint32_t off) {
 constexpr uint64_t kSmallFile = 2ull << 20, kSmallFilesBudget = 48ull << 20;
 using FileBytes = std::shared_ptr<const std::vector<uint8_t>>;
 
+FilePatch g_file_patch = nullptr;
+
 static FileBytes SmallFile(File& f) {
     const std::string& x = f.xbox;
     bool game_disc = f.entry || (x.size() > 2 && std::tolower(uint8_t(x[0])) == 'd' && x[1] == ':') ||
@@ -557,6 +559,7 @@ static FileBytes SmallFile(File& f) {
         got = std::fread(bytes->data(), 1, size_t(size), f.fp);
     }
     if (got != size) return nullptr;
+    if (g_file_patch) g_file_patch(x.substr(x.find_last_of("\\/") + 1), *bytes);
     used += size;
     LOGI("files: %s kept in memory (%llu KB, %llu KB of small files)", x.c_str(), (unsigned long long)(size >> 10),
          (unsigned long long)(used >> 10));

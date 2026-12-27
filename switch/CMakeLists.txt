@@ -41,7 +41,9 @@ if(EXISTS ${GEN}/x86_func_mapping.cpp)
         list(APPEND GEN_SOURCES ${GEN}/x86_recomp.${i}.cpp)
     endforeach()
 endif()
-file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/build_info.h CONTENT "#define STREET_NX_BUILD \"switch-0.1.0\"\n")
+# the version: the log and the NACP
+set(STREET_VERSION "0.2.0")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/build_info.h CONTENT "#define STREET_NX_BUILD \"switch-${STREET_VERSION}\"\n")
 # the time of each build, in the log's first line (which NRO ran)
 add_custom_target(build_stamp COMMAND ${CMAKE_COMMAND} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/build_stamp.h
     -P ${CMAKE_CURRENT_SOURCE_DIR}/stamp.cmake BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/build_stamp.h)
@@ -75,6 +77,8 @@ file(GLOB RUNTIME_SOURCES ${SDK}/runtime/*/*.cpp)
 list(FILTER RUNTIME_SOURCES EXCLUDE REGEX "/runtime/app/|/core/input\\.cpp$|/gpu/d3d12\\.cpp$|/audio/xaudio2\\.cpp$")
 file(GLOB GAME_HOST_SOURCES CONFIGURE_DEPENDS ${GAME}/*/*.cpp)
 file(GLOB SWITCH_SOURCES CONFIGURE_DEPENDS ${HOST}/*.cpp)
+include(${HOST}/embed_textures.cmake)
+list(APPEND SWITCH_SOURCES ${EMBEDDED_TEXTURES})
 set(HOST_SOURCES ${RUNTIME_SOURCES} ${GAME_HOST_SOURCES} ${SWITCH_SOURCES})
 
 set(HOST_INCLUDES ${HOST}/compat ${SDK}/harness/compat ${HOST} ${GAME} ${SDK}/runtime ${GEN} ${CMAKE_CURRENT_BINARY_DIR}
@@ -88,6 +92,8 @@ if(STREET_VERBOSE_LOG)
 endif()
 set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_DEFINITIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 set_source_files_properties(${HOST_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;${HOST}/compat/crt.h")
+# devkitPro's zlib (switch-zlib), linked below with the other portlibs
+set_source_files_properties(${HOST}/texture_dump.cpp PROPERTIES INCLUDE_DIRECTORIES ${DEVKITPRO}/portlibs/switch/include)
 set_source_files_properties(${HOST}/vk_shader.cpp PROPERTIES COMPILE_DEFINITIONS ENABLE_HLSL)
 
 # the host and runtime alone, to find their compile errors before the long build of the recompiled code
@@ -127,7 +133,7 @@ if(HAVE_GEN)
         -Wl,--end-group)
 
     nx_generate_nacp(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/street.nacp
-        NAME "FIFA Street" AUTHOR "xsaja" VERSION "0.1.0")
+        NAME "FIFA Street" AUTHOR "xsaja" VERSION "${STREET_VERSION}")
     set(ICON ${HOST}/icon.jpg)
     if(EXISTS ${ICON})
         nx_create_nro(street NACP ${CMAKE_CURRENT_BINARY_DIR}/street.nacp ICON ${ICON})

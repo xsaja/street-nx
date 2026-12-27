@@ -22,6 +22,9 @@ it and redistribute it freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 """
 
+KENNEY = """Creative Commons Zero (CC0 1.0), public domain: https://creativecommons.org/publicdomain/zero/1.0/
+"""
+
 ZSTD = """BSD License
 
 For Zstandard software
@@ -139,6 +142,7 @@ def main():
          file(ROOT / 'third_party/smaa/LICENSE.txt')),
         ('defjam-sw (R-drg), https://github.com/R-drg/defjam-sw: switch/profiler.cpp is adapted from its profiler',
          file(ref / 'defjam-sw/LICENSE')),
+        ('Input Prompts (Kenney, https://kenney.nl): the button icons in switch/textures are drawn from them', KENNEY),
         ('Zstandard (from devkitPro portlibs)', ZSTD),
         ('Expat (from devkitPro portlibs)', EXPAT),
         ('zlib (from devkitPro portlibs)', ZLIB),

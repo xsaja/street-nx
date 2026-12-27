@@ -99,7 +99,9 @@ target_compile_definitions(street_gen PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WA
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${ROOT}/game/src/*/*.cpp)
 set(IMGUI_COMMON ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp)
-set(VK_SOURCES ${HOST}/vulkan.cpp ${HOST}/vk_shader.cpp ${CMAKE_CURRENT_SOURCE_DIR}/host_win.cpp)
+include(${HOST}/embed_textures.cmake)
+set(VK_SOURCES ${HOST}/vulkan.cpp ${HOST}/vk_shader.cpp ${HOST}/texture_dump.cpp ${HOST}/texture_pack.cpp ${HOST}/picture_sides.cpp ${EMBEDDED_TEXTURES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/host_win.cpp)
 set_source_files_properties(${HOST}/vk_shader.cpp PROPERTIES COMPILE_DEFINITIONS ENABLE_HLSL)
 # the SDK's sources take Vulkan from the Khronos headers, as the Switch build does before NVK
 set_source_files_properties(${VK_SOURCES} ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp PROPERTIES

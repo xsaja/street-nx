@@ -51,7 +51,22 @@ The profiler (`profile = true`, `tools/prof_report.py` with the NRO's ELF) shows
 function above 3 % of the title thread, so translating hot functions by hand would gain little. What is left are the game's
 loads at kick-offs and goals, and a rare frame where the screen gives its image back late.
 
+## 16:9
+
+- **`xbox_720p`**: with a 720p TV the game draws the match and its scoreboard in real 16:9. Its menus stay 4:3 in the middle.
+- **Menus** (`game/src/game/hooks.cpp`): Flash movies of 640 units on a canvas of 854. The shapes that end at the side of
+  4:3 go on to the screen's: the brush lines with copies of themselves (`kLines`, by the shape's box), the rest with their
+  last column.
+- **Loading screens** (`switch/picture_sides.cpp`, `PictureSides` in `gfx_common.h`): one 1024x512 picture; its sides are
+  made from it when it is loaded. Positions reach deko3d as 16-bit integers and Vulkan on the PC as floats.
+- **Button pictures** (`switch/textures`, named by the hash of what they replace): `tools/make_glyphs.py` and
+  `tools/make_pads.py` make them. The lines of the two loading screens that name every button are drawn again in the
+  movie's own vertices (`game/src/game/pad_lines.cpp`).
+- **`unlock_venues`** sets the flag of the game's own cheat (`0x2EE501`), which the venue lists read; no saving code
+  refers to it.
+
 ## Options left off
 
-- **SMAA** (`smaa = true`): about 5 ms of GPU a frame at 960x720; docked it would need about 10 more.
+- **SMAA** (`smaa = true`): about 5 ms of GPU a frame at 960x720; docked it would need about 10 more. Not measured with
+  `xbox_720p`.
 - **Clocks**: not needed.

@@ -121,6 +121,7 @@ struct DrawTexturesT {
     bool rt[4] = {};
     float k[4] = {1, 1, 1, 1};
     float wide[4] = {};
+    float sides[4] = {1, 1, 1, 1};  // STREET: host::TextureImage's
     bool blur[4] = {};
 };
 
@@ -517,6 +518,151 @@ uint32_t ScaleUnsigned(int32_t v, float sc) { return uint32_t(uint32_t(v) * sc);
 
 uint64_t TargetMapKey(uint32_t data, bool depth) { return uint64_t(data) << 1 | (depth ? 1 : 0); }
 
+// the textures the dump writes and a pack may replace: cube maps, volumes, depth and float textures are left out (no
+// button or screen is one of those), and so are the videos' YUV frames
+bool PackTexture(const TextureDesc& d, const FormatInfo& fi) {
+    if (d.cube || d.depth > 1 || fi.depth || (fi.host != Host::BGRA8 && !fi.compressed)) return false;
+    return std::strcmp(fi.name, "YUY2") != 0 && std::strcmp(fi.name, "UYVY") != 0;
+}
+
+// the name of a texture's content in textures/ and textures/dump/: all its guest data, format, size and palette
+uint64_t PackHash(const TextureDesc& d, const uint8_t* p, uint64_t palette_hash) {
+    const uint64_t seed = uint64_t(d.format) << 48 ^ uint64_t(d.width) << 24 ^ d.height;
+    return host::TextureHash(p, TotalSize(d), seed) ^ palette_hash;
+}
+
+// level 0 of a guest texture as BGRA, w x h
+void DecodeBgra(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                std::vector<uint8_t>& bgra) {
+    std::vector<uint8_t> px;
+    uint32_t pitch;
+    DecodeLevel(d, 0, 0, p, colours, px, pitch);
+    if (fi.compressed) {
+        DecodeDxt(fi.host, px, pitch, d.width, d.height, 1, bgra);
+        return;
+    }
+    bgra.assign(size_t(d.width) * d.height * 4, 0);
+    for (uint32_t y = 0; y < d.height && size_t(y + 1) * pitch <= px.size(); y++)
+        std::memcpy(&bgra[size_t(y) * d.width * 4], &px[size_t(y) * pitch], size_t(d.width) * 4);
+}
+
+// textures/<hash>.over.png drawn over the game's texture, if there is one of its size
+bool DrawOverlay(host::TextureImage& img, uint64_t hash) {
+    const host::TextureImage* over = host::TextureOverlay(hash);
+    if (!over) return false;
+    if (over->w != img.w || over->h != img.h) {
+        LOGE("textures: overlay %016llx is %ux%u, the texture %ux%u", (unsigned long long)hash, over->w, over->h, img.w, img.h);
+        return false;
+    }
+    for (size_t i = 0; i < img.bgra.size(); i += 4) {
+        const uint32_t a = over->bgra[i + 3];
+        for (int c = 0; c < 4; c++)
+            img.bgra[i + c] = uint8_t((over->bgra[i + c] * a + img.bgra[i + c] * (255 - a) + 127) / 255);
+        if (a) img.bgra[i + 3] = uint8_t(std::max<uint32_t>(img.bgra[i + 3], a));
+    }
+    return true;
+}
+
+// the game's texture with its overlay, made once per content
+const host::TextureImage* Overlaid(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                                   uint64_t hash) {
+    static std::mutex mutex;
+    static std::unordered_map<uint64_t, std::unique_ptr<host::TextureImage>> made;
+    std::lock_guard lock(mutex);
+    auto& slot = made[hash];
+    if (slot) return slot.get();
+    if (!host::TextureOverlay(hash)) return nullptr;
+    auto img = std::make_unique<host::TextureImage>();
+    img->w = d.width;
+    img->h = d.height;
+    DecodeBgra(d, fi, p, colours, img->bgra);
+    if (!DrawOverlay(*img, hash)) return nullptr;
+    slot = std::move(img);
+    return slot.get();
+}
+
+// The match's HUD picture with the button glyphs drawn over it. The game puts the two teams' flags in its lower half, so
+// it is known by the upper one, the first half of a swizzled square; null if it is another texture. The last few are kept.
+const host::TextureImage* Hud(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, uint64_t hash) {
+    constexpr uint32_t kFmtA8R8G8B8 = 0x06;
+    if (d.format != kFmtA8R8G8B8 || d.width != 512 || d.height != 512) return nullptr;
+    struct Made { uint64_t hash = 0; std::unique_ptr<host::TextureImage> img; };
+    static std::mutex mutex;
+    static Made made[4];
+    static uint32_t next = 0;
+    std::lock_guard lock(mutex);
+    for (const Made& m : made)
+        if (m.img && m.hash == hash) return m.img.get();
+    const uint64_t half = host::TextureHash(p, 512 * 256 * 4, uint64_t(d.format) << 48 ^ uint64_t(d.width) << 24 ^ d.height / 2);
+    if (!host::TextureOverlay(half)) return nullptr;
+    auto img = std::make_unique<host::TextureImage>();
+    img->w = d.width;
+    img->h = d.height;
+    DecodeBgra(d, fi, p, nullptr, img->bgra);
+    if (!DrawOverlay(*img, half)) return nullptr;
+    Made& m = made[next++ % 4];
+    m = {hash, std::move(img)};
+    return m.img.get();
+}
+
+// a loading screen with its two sides (picture_sides.cpp), made once per content; the menus' coordinates follow from the
+// positions, so the sides go in the unused part of the texture: the right one next to the picture, the left one at the
+// far end, reached by wrapping (StageSampler)
+const host::TextureImage* Sided(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                                uint64_t hash) {
+    static std::mutex mutex;
+    static std::unordered_map<uint64_t, std::unique_ptr<host::TextureImage>> made;
+    std::lock_guard lock(mutex);
+    auto [it, first] = made.try_emplace(hash);
+    if (!first) return it->second.get();
+    auto img = std::make_unique<host::TextureImage>();
+    img->w = d.width;
+    img->h = d.height;
+    DecodeBgra(d, fi, p, colours, img->bgra);
+    if (!host::MakePictureSides(*img)) return nullptr;  // remembered as null
+    DrawOverlay(*img, hash);  // the controller; after the sides, which are copied from the picture around it
+    LOGR("textures: loading screen %016llx given its 16:9 sides", (unsigned long long)hash);
+    it->second = std::move(img);
+    return it->second.get();
+}
+
+// textures/<hash>.png for this content, or the content under its .over.png, as a linear BGRA description of the
+// image to upload in its place (data stays the game's address); null if the pack has neither
+const host::TextureImage* PackReplacement(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p,
+                                          const uint32_t* colours, uint64_t palette_hash, TextureDesc& rd) {
+    constexpr uint32_t kFmtP8 = 0x0B;
+    const bool screen = d.format == kFmtP8 && d.width == 1024 && d.height == 512, pack = host::HaveTextureReplacements();
+    if (!screen && !pack || !PackTexture(d, fi)) return nullptr;
+    const uint64_t hash = PackHash(d, p, palette_hash);
+    const host::TextureImage* r = pack ? host::TextureReplacement(hash) : nullptr;
+    if (!r && screen) r = Sided(d, fi, p, colours, hash);
+    if (!r && pack) r = Overlaid(d, fi, p, colours, hash);
+    if (!r && pack) r = Hud(d, fi, p, hash);
+    if (!r) return nullptr;
+    rd = TextureDesc{};
+    rd.data = d.data;
+    rd.format = 0x12;  // LIN_A8R8G8B8
+    rd.width = r->w;
+    rd.height = r->h;
+    rd.pitch = r->w * 4;
+    rd.linear = true;
+    return r;
+}
+
+// texture_dump: level 0 as BGRA to the dump's writer thread, once per content (texture_dump.cpp)
+void DumpGuestTexture(const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                      uint64_t palette_hash) {
+    if (!PackTexture(d, fi)) return;
+    const uint64_t hash = PackHash(d, p, palette_hash);
+    if (!host::TextureDumpWanted(hash, d.data)) return;
+    std::vector<uint8_t> bgra;
+    DecodeBgra(d, fi, p, colours, bgra);
+    char info[96];
+    std::snprintf(info, sizeof(info), "%s, %u levels%s, at %08X", fi.name, d.levels, colours ? ", palette" : "", d.data);
+    host::DumpTexture(hash, d.data, std::move(bgra), d.width, d.height, info);
+}
+
+
 // a PNG without compression (stored deflate blocks): no zlib needed, a few MB a capture
 void PutBe32(std::vector<uint8_t>& v, uint32_t x) {
     for (int s = 24; s >= 0; s -= 8) v.push_back(uint8_t(x >> s));
@@ -581,3 +727,61 @@ std::vector<uint8_t> EncodePng(const std::vector<uint8_t>& rgb, uint32_t w, uint
     Chunk(png, "IEND", {});
     return png;
 }
+
+// ---- STREET: a 4:3 picture that has its sides (Sided) is drawn that much wider, about its own middle
+
+struct PictureSides {
+    float k = 1;       // how much wider, 1: as the game draws it
+    float middle = 0;  // in the space of its positions
+    uint32_t stream = 0, offset = 0;
+    bool shorts = false;  // three 16-bit integers, as the menus' shapes come where the GPU takes them (deko3d); else floats
+
+    static float Read(const uint8_t* p, bool shorts) {
+        if (shorts) {
+            int16_t v;
+            std::memcpy(&v, p, 2);
+            return v;
+        }
+        float v;
+        std::memcpy(&v, p, 4);
+        return v;
+    }
+
+    // False: the draw is to be left out, the menu hook's stretched edge (hooks.cpp) which the sides stand in for
+    bool Begin(const State& s, const Assembled& a, float sides, uint32_t width, uint32_t height) {
+        k = 1;
+        if (sides <= 1 || width * 3 < height * 4 + height / 4) return true;  // a 4:3 or anamorphic target: as the game draws it
+        const int w = int(width);
+        if (s.scissor_count && (int(s.scissors[2]) <= w / 8 + 2 || int(s.scissors[0]) >= w - w / 8 - 2)) return false;
+        const VertexElement& e = a.elements[0];
+        shorts = e.format == kFormatR16G16B16Sint;
+        if (!(a.regs & 1) || (e.format != 6 && e.format != 2 && !shorts) || e.buffer >= a.buffer_count) return true;  // float3, float4
+        const VertexBuffer& b = a.buffers[e.buffer];
+        if (!b.src || b.stride < (shorts ? 6 : 12)) return true;
+        float lo = 1e30f, hi = -1e30f;
+        const uint32_t n = a.index_count ? a.index_count : a.draw_count;
+        for (uint32_t i = 0; i < n; i++) {
+            int64_t v = i;
+            if (a.index_count)
+                v = int64_t(a.index16 ? static_cast<const uint16_t*>(a.index_src)[i] : static_cast<const uint32_t*>(a.index_src)[i]) +
+                    a.base_vertex;
+            const uint64_t at = uint64_t(v) * b.stride + e.offset;
+            if (v < 0 || at + 4 > b.bytes) continue;
+            const float x = Read(b.src + at, shorts);
+            lo = std::min(lo, x), hi = std::max(hi, x);
+        }
+        if (hi <= lo) return true;
+        k = sides, middle = (lo + hi) / 2, stream = e.buffer, offset = e.offset;
+        return true;
+    }
+
+    void Widen(uint32_t i, uint8_t* v, const VertexBuffer& b) const {
+        if (k == 1 || i != stream) return;
+        for (size_t at = offset; at + 4 <= b.bytes; at += b.stride) {
+            const float x = middle + (Read(v + at, shorts) - middle) * k;
+            const int16_t n = int16_t(std::clamp(std::round(x), -32768.0f, 32767.0f));
+            if (shorts) std::memcpy(v + at, &n, 2);
+            else std::memcpy(v + at, &x, 4);
+        }
+    }
+};

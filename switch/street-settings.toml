@@ -1,5 +1,6 @@
 # FIFA Street for Switch - settings (this file goes next to street.nro, in sdmc:/switch/street-nx/)
 # If you delete it, the game uses these same defaults.
+# Most of what is here can also be changed in the game: press - and R3 (the right stick) together.
 # The Switch has no display_mode, width or height: the resolution is the screen's
 # (1280x720 handheld, 1920x1080 docked).
 
@@ -41,8 +42,9 @@ frame_pacing = "vsync"
 # Vertical sync (no tearing).
 vsync = true
 
-# false (default for FIFA Street, the tested setup): a stock 480 Xbox. true: the game believes the TV is a 720p HDTV.
-xbox_720p = false
+# true: the game's own 720p mode, drawn at the screen's full 16:9 resolution, with the HUD in its right proportions.
+# false: its 480p widescreen mode (0.1.0's default): the picture and the HUD are widened to fill the screen.
+xbox_720p = true
 
 # The console language the game starts in (as the Xbox dashboard's): "auto" follows the Switch's system language;
 # or "en", "es", "fr", "de", "it", "pt", "ja", "ko", "zh" (the game itself may only have some of them).
@@ -52,10 +54,24 @@ language = "auto"
 # still; 0 = only what the game asks for.
 anisotropic_filtering = 2
 
-# A/B/X/Y: false (default) = by position, as on an Xbox controller: bottom B = Xbox A, right A = Xbox B,
-# left Y = Xbox X, top X = Xbox Y (the button the game shows sits where you press). true = by letter (A = Xbox A).
+# A/B/X/Y: "letter" (default) = A is the game's A, B its B, X its X and Y its Y. "position" = where they lie on an
+# Xbox controller: bottom B = Xbox A, right A = Xbox B, left Y = Xbox X, top X = Xbox Y. The game shows the right one.
 # L and R are the Xbox L and R triggers; ZL and ZR are the Xbox controller's white and black buttons.
-buttons_by_name = false
+face_buttons = "letter"
+
+# The game's triggers (sprint, change trick): "l_r" (default) = L and R, "zl_zr" = ZL and ZR, with L and R as the white
+# and black buttons. The game's pictures go on showing L and R.
+triggers = "l_r"
+
+# true: every venue available from the start, with the game's own cheat. Nothing is won or written to the saved game;
+# false leaves them as the saved game has them.
+unlock_venues = false
+
+# The two buttons that open and close the in-game menu: "minus+r3" (default), "l3+r3" or "plus+minus".
+menu_buttons = "minus+r3"
+
+# true: the frame rate in a corner of the screen.
+show_fps = false
 
 # Clocks in MHz (0 = the console's own, untouched). Applied at start and when docking or undocking, and the console's
 # are restored on exit. Caps: CPU 1785, GPU 921, memory 1600 (the official maximums).

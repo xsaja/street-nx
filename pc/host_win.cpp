@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstdlib>
 
 #include <imgui.h>
 #include <backends/imgui_impl_win32.h>
@@ -29,6 +30,18 @@ void WindowPixels(int& w, int& h) {
     GetClientRect(static_cast<HWND>(app::Window()), &r);
     w = std::max<int>(r.right - r.left, 1);
     h = std::max<int>(r.bottom - r.top, 1);
+}
+
+// face_buttons on the Switch: here STREET_BUTTONS_BY_POSITION=1, only for the pictures
+bool ButtonsByName() {
+    static const bool on = std::getenv("STREET_BUTTONS_BY_POSITION") == nullptr;
+    return on;
+}
+
+// texture_dump on the Switch: here STREET_TEXTURE_DUMP=1
+bool TextureDump() {
+    static const bool on = std::getenv("STREET_TEXTURE_DUMP") != nullptr;
+    return on;
 }
 
 }  // namespace host

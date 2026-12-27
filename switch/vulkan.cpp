@@ -28,6 +28,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -439,6 +440,8 @@ struct Tex {
     uint64_t sig = 0;
     uint64_t frame = 0;
     uint64_t palette = 0;
+    bool replaced = false;  // the image holds a pack's PNG
+    float sides = 1;        // host::TextureImage's
 };
 
 using DrawTextures = DrawTexturesT<VkImageView, VkFormat>;
@@ -618,6 +621,8 @@ private:
                                  DrawTextures& stages);
     bool CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key);
     void UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours);
+    bool UploadPacked(Tex& t, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                      uint64_t palette_hash, uint64_t key);
     void BuildPipelineKey(const State& s, const Assembled& a, const DrawShaders& sh, PsoKey& k);
     void KeyDepthStencil(const State& s, const Assembled& a, PsoKey& k);
     void ClearTarget(Target& t, const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color,
@@ -1974,6 +1979,7 @@ VkSampler VulkanBackend::StageSampler(const State& s, int i, const DrawTextures&
         sd.maxAnisotropy = std::min(float(an), props_.limits.maxSamplerAnisotropy);
     }
     uint32_t u = t[kTssAddressU], v = t[kTssAddressV];
+    if (stages.sides[i] > 1) u = kTaddressWrap, clamp = false;  // the left side is at the texture's far end (Sided)
     sd.addressModeU = Address(clamp && u == kTaddressWrap ? kTaddressClamp : u);
     sd.addressModeV = Address(clamp && v == kTaddressWrap ? kTaddressClamp : v);
     sd.addressModeW = Address(t[kTssAddressW]);
@@ -2326,6 +2332,28 @@ void VulkanBackend::UploadTexture(Tex& tx, const TextureDesc& d, const FormatInf
     Transition(tx.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
+// a pack's PNG (texture_pack.cpp) uploaded in place of the content, else the content; the image is made again when
+// one follows the other. False when the image could not be made (the texture is gone, as after CreateTexture)
+bool VulkanBackend::UploadPacked(Tex& t, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
+                       uint64_t palette_hash, uint64_t key) {
+    TextureDesc rd;
+    const host::TextureImage* r = PackReplacement(d, fi, p, colours, palette_hash, rd);
+    const bool remake = r ? !t.replaced || t.img.w != r->w || t.img.h != r->h : t.replaced;
+    if (remake) {
+        const uint64_t sig = t.sig, frame = t.frame, palette = t.palette;
+        if (!CreateTexture(t, r ? rd : d, r ? Format(rd.format) : fi, key)) return false;
+        t.d = d;  // SameTexture keeps comparing with the game's description
+        t.sig = sig;
+        t.frame = frame;
+        t.palette = palette;
+        t.replaced = r != nullptr;
+    }
+    t.sides = r ? r->sides : 1;
+    if (r) UploadTexture(t, rd, Format(rd.format), r->bgra.data(), nullptr);
+    else UploadTexture(t, d, fi, p, colours);
+    return true;
+}
+
 VkImageView VulkanBackend::BindGuestTexture(const State& s, int stage, const TextureDesc& d, const FormatInfo& fi,
                                             DrawTextures& stages) {
     TexInfo& info = stages.info[stage];
@@ -2342,13 +2370,17 @@ VkImageView VulkanBackend::BindGuestTexture(const State& s, int stage, const Tex
         uint64_t sig = MemSig(d.data, TotalSize(d)) ^ DirtyEpoch(d.data) ^ palette.hash;
         if (sig != t.sig || !same) {
             t.sig = sig;
-            UploadTexture(t, d, fi, static_cast<const uint8_t*>(kernel::HostPtr(d.data)), palette.va ? palette.colours : nullptr);
+            const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
+            const uint32_t* colours = palette.va ? palette.colours : nullptr;
+            if (!UploadPacked(t, d, fi, p, colours, palette.hash, key)) return VK_NULL_HANDLE;
+            if (host::TextureDump()) DumpGuestTexture(d, fi, p, colours, palette.hash);
         }
     }
     Transition(t.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
     stages.fmt[stage] = t.fmt;
     stages.levels[stage] = t.levels;
+    stages.sides[stage] = t.sides;
     return t.img.view;
 }
 
@@ -2358,6 +2390,7 @@ VkImageView VulkanBackend::BindTexture(const State& s, int stage, DrawTextures& 
     stages.rt[stage] = false;
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
+    stages.sides[stage] = 1;
     stages.fmt[stage] = kBgra;
     stages.levels[stage] = 1;
     TextureDesc d;
@@ -2474,6 +2507,8 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     if (need < kUploadSize / 4 && CurrentFrame().used + need > kUploadSize) Submit(true, false);
     GuestExtent size;
     SurfaceSize(draw_rt_ ? s.rt : s.zs, size.w, size.h);
+    PictureSides sides;
+    if (!sides.Begin(s, a, stages.sides[0], size.w, size.h)) return;
     DrawConstants c{};
     FillSurfaceConstants(s, size, c);
     // STREET: a point list is flagged in surf.w with the target's scale (d3d12.cpp PointScale)
@@ -2496,6 +2531,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
         const VertexBuffer& b = a.buffers[i];
         Alloc v = Upload(std::max<uint32_t>(b.bytes, 4), 16);
         if (b.src && b.bytes) std::memcpy(v.cpu, b.src, b.bytes);
+        sides.Widen(i, v.cpu, b);
         vbufs[i] = v.buf;
         voffs[i] = v.off;
     }

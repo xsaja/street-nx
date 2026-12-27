@@ -24,7 +24,9 @@ TGP482's **[XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp)**, maddog8
 Tested on a Switch (Atmosphère, title mode), handheld and docked:
 
 - Boot, the EA logos and the intro movie, the menus, Game On, Rule the Street, saving and loading
-- Matches at **60 fps**: 1280x720 handheld, 1920x1080 docked, with sound and music
+- Matches at **60 fps** in real 16:9: 1280x720 handheld, 1920x1080 docked, with sound and music
+- Menus, loading screens and scoreboard that reach the edges of the screen, with the Switch's buttons and controller in the
+  game's pictures
 - English or Spanish, following the Switch's system language
 - Leaving from sphaira without errors
 
@@ -49,21 +51,31 @@ The first start compiles the deko3d shaders (a few seconds of black screen); the
 
 | Switch | Xbox |
 |---|---|
-| B / A / Y / X | A / B / X / Y (by position: the button the game shows sits where you press) |
-| L / R | left / right trigger |
+| A / B / X / Y | A / B / X / Y |
+| L / R | left / right trigger (sprint is R) |
 | ZL / ZR | white / black |
 | + / − | Start / Back |
 | sticks, stick clicks | sticks, stick clicks |
 
-`buttons_by_name = true` in the settings maps A/B/X/Y by letter instead.
+`face_buttons = "position"` in the settings maps them as they lie on an Xbox controller instead (B / A / Y / X).
+`triggers = "zl_zr"` puts the triggers on ZL / ZR and white / black on L / R; the game's pictures go on showing L and R.
+Both are in the menu too.
+
+## In-game menu
+
+**- and R3** (click the right stick) together open and close it over the game; pause the match first, as the game keeps
+running underneath. It changes the picture mode, resolution, SMAA, filtering, FPS cap, button layout, triggers and language,
+unlocks every venue (off by default; it is the game's own cheat), shows the FPS, and saves what you change. The settings marked * apply the next time the game starts.
 
 ## Settings
 
-`street-settings.toml` beside the NRO, commented. The ones a player may want:
+`street-settings.toml` beside the NRO, commented. The ones a player may want, most of them in the menu too:
 
+- `menu_buttons`: what opens the menu, `"minus+r3"` (default), `"l3+r3"` or `"plus+minus"`.
 - `language`: `"auto"` (the Switch's) or `"en"`, `"es"`...
 - `anisotropic_filtering`: 2 by default; 4 or 8 sharpen the ground further.
-- `smaa`: SMAA anti-aliasing, off by default (about 5 ms of GPU a frame; docked it can drop frames).
+- `xbox_720p`: `true` by default, the real 16:9 picture; `false` stretches the 480p one, as 0.1.0 did.
+- `smaa`: SMAA anti-aliasing, off by default (it costs GPU time; docked it can drop frames).
 - `frame_pacing`: `"vsync"` by default (the screen paces the game); `"timer"` as older builds.
 - `renderer`: `"deko3d"` (default) or `"vulkan"`.
 - `cpu_mhz`, `gpu_mhz`, `mem_mhz`: 0 = the console's clocks. FIFA Street does not need more.
@@ -95,16 +107,22 @@ The installer page is `installer/`, adapted from mvp-nx's (itself from defjam-sw
 - **maddog847**: MVP05 XBE Recomp, whose SDK fixes mvp-nx and street-nx carry
 - **gerisson1996**: BLACK-NX-PORT, the Switch layer
 - **xsaja**: mvp-nx
-- **ChanseyIsTheBest**: the deko3d guide of sa2-nx, uam as a library, the Ryujinx fork used for testing
+- **ChanseyIsTheBest**: the deko3d guide of sa2-nx, uam as a library, the Ryujinx fork used for testing, and ReNut's game
+  menu, the idea of the in-game one
 - **fincs**: deko3d and uam; **danfromtico**, **NaGaa95**: mesa-switch and its 26.2.4 build
 - **R-drg**: defjam-sw, whose profiler the Switch profiler is adapted from
 - **Jorge Jimenez et al.**: SMAA
+- **[Kenney](https://kenney.nl)**: Input Prompts (CC0), which the button icons are drawn from
+- **JohnJames29**: the [NX Controller Integration Guide](https://github.com/JohnJames29/NX-Controller-Integration-Guide),
+  followed for the button pictures
+- Controller picture: **xsaja**, made for mvp-nx
 - Banner (hero and logo) and NRO icon: community art from **[SteamGridDB](https://www.steamgriddb.com/)**
 
 Every license is in `LICENSES.txt`.
 
 ## Legal
 
-FIFA Street is a trademark of Electronic Arts. This project has no relation to Electronic Arts, FIFA or Nintendo. It
-contains no game data; `street.nro` contains code translated from the player's own `default.xbe`. The code of street-nx
+FIFA Street is a trademark of Electronic Arts. Nintendo Switch and Pro Controller are trademarks of
+Nintendo; the controller picture only shows where the buttons are. This project has no relation to Electronic Arts, FIFA
+or Nintendo. It contains no game data; `street.nro` contains code translated from the player's own `default.xbe`. The code of street-nx
 is licensed under the GNU General Public License version 3 (`LICENSE`), as mvp-nx's is.

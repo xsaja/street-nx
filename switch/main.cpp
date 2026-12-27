@@ -61,8 +61,8 @@ void WindowPixels(int& w, int& h) {
 }  // namespace host
 
 namespace {
-// buttons_by_name in the settings file: false (default) maps the face buttons by position, true by their letter
-bool g_buttons_by_name = false;
+// face_buttons in the settings file: "letter" (default), A is the game's A; or "position", as they lie on an Xbox pad
+bool g_buttons_by_name = true;
 // renderer in the settings file: "deko3d" (the console's own API, the default) or "vulkan" (NVK)
 std::string g_renderer = "deko3d";
 // deko3d_cached_upload: the upload ring CPU cached and cleaned before each submit, instead of uncached
@@ -76,6 +76,8 @@ bool g_profile = false;
 std::string g_frame_pacing = "vsync";
 // smaa: deko3d's anti-aliasing pass over each frame (off by default: about 4.7 ms of GPU at 960x720)
 bool g_smaa = false;
+// texture_dump: every texture the game uploads written once to textures/dump/ (texture_dump.cpp), for development
+bool g_texture_dump = false;
 }  // namespace
 
 namespace host {
@@ -84,6 +86,7 @@ bool UseDeko3d() { return g_renderer == "deko3d"; }
 bool DekoCachedUpload() { return g_dk_cached_upload; }
 uint32_t TextureCheckFrames() { return g_texture_check_frames; }
 bool Smaa() { return g_smaa; }
+bool TextureDump() { return g_texture_dump; }
 }  // namespace host
 
 namespace app {
@@ -101,9 +104,10 @@ toml::table Table() {
                   {"xbox_720p", s.xbox_720p},
                   {"language", s.language},
                   {"anisotropic_filtering", int64_t(s.aniso)},
-                  {"buttons_by_name", g_buttons_by_name},
+                  {"face_buttons", g_buttons_by_name ? "letter" : "position"},
                   {"renderer", g_renderer},
                   {"smaa", g_smaa},
+                  {"texture_dump", g_texture_dump},
                   {"frame_pacing", g_frame_pacing},
                   {"deko3d_cached_upload", g_dk_cached_upload},
                   {"texture_check_frames", int64_t(g_texture_check_frames)},
@@ -132,7 +136,7 @@ Settings DefaultSettings() {
     s.render_percent = 100;
     s.fps_cap = 60;
     s.vsync = true;
-    s.xbox_720p = false;  // FIFA Street was tested on the PC as a stock 480 Xbox (CreateDevice 640x480); 720p untested
+    s.xbox_720p = true;  // the game's own 720p mode: every pixel drawn (480p is 640x480 widened), and the HUD unstretched
     s.aniso = 2;  // the ground and walls seen at an angle stay sharp further away; almost free on the GPU
     gpu::g_draw_copy = true;  // the vertices copied as each draw is made: no per-draw wait (validated on the PC)
     gpu::g_track_state = true;  // the render thread compares only the render states and constants written
@@ -159,11 +163,12 @@ void Load() {
     s.xbox_720p = t["xbox_720p"].value_or(s.xbox_720p);
     s.language = t["language"].value_or(s.language);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
-    g_buttons_by_name = t["buttons_by_name"].value_or(g_buttons_by_name);
+    g_buttons_by_name = t["face_buttons"].value_or(std::string("letter")) != "position";
     g_renderer = t["renderer"].value_or(g_renderer);
     if (g_renderer != "vulkan") g_renderer = "deko3d";
     g_dk_cached_upload = t["deko3d_cached_upload"].value_or(g_dk_cached_upload);
     g_smaa = t["smaa"].value_or(g_smaa);
+    g_texture_dump = t["texture_dump"].value_or(g_texture_dump);
     g_frame_pacing = t["frame_pacing"].value_or(g_frame_pacing);
     if (g_frame_pacing != "timer") g_frame_pacing = "vsync";
     gpu::g_track_state = t["state_tracking"].value_or(gpu::g_track_state);
@@ -292,6 +297,25 @@ void InitUi() {
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.BackendPlatformName = "switch_libnx";
+    // the console's own font, at the sizes the menu writes in at 720p and 1080p; ImGui's if it cannot be had
+    // menu-font.ttf beside the NRO takes its place, for an emulator without the firmware's fonts (asking it for one ends
+    // the program there)
+    const std::string own = (app::ExeDir() / "menu-font.ttf").string();
+    if (std::filesystem::exists(own)) {
+        for (float px : {19.0f, 22.0f, 28.0f, 33.0f, 42.0f}) io.Fonts->AddFontFromFileTTF(own.c_str(), px);
+        return;
+    }
+    PlFontData font = {};
+    if (R_SUCCEEDED(plInitialize(PlServiceType_User)) &&
+        R_SUCCEEDED(plGetSharedFontByType(&font, PlSharedFontType_Standard)) && font.address && font.size) {
+        ImFontConfig cfg;
+        cfg.FontDataOwnedByAtlas = false;  // the system's shared memory: pl stays open
+        for (float px : {19.0f, 22.0f, 28.0f, 33.0f, 42.0f})
+            io.Fonts->AddFontFromMemoryTTF(font.address, int(font.size), px, &cfg);
+    } else {
+        LOGR("app: no shared font for the menu, ImGui's instead");
+        io.Fonts->AddFontDefault();
+    }
 }
 
 }  // namespace

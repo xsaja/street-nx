@@ -4,15 +4,13 @@ name: Publish the installer
 # deploy.yml (R-drg), itself from nfsmw-nx-installer by StevensND (GPL-3.0).
 # The NRO is not in the repository: it is the street.nro asset of a release of this repository. Each deployment
 # downloads it, checks it against installer/release/manifest.json and publishes the page with it, with the settings
-# file and LICENSES.txt of that same release. Run it by hand (Actions > Publish the installer > Run workflow) after
-# publishing a new release.
+# file and LICENSES.txt of that same release. For a new version, publish the release first and then push its
+# manifest.json: only main may deploy to github-pages, so a release's own event cannot.
 
 on:
   push:
     branches: [main]
     paths: ['installer/**', '.github/workflows/pages.yml']
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -47,7 +45,7 @@ jobs:
       - name: Download the files of the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
         run: gh release download $TAG --repo ${{ github.repository }} --pattern 'street.nro' --pattern 'street-settings.toml' --pattern 'LICENSES.txt' --dir release --clobber
 
       - name: Check it against the list of builds

@@ -50,8 +50,9 @@ language = "auto"
 # still; 0 = only what the game asks for.
 anisotropic_filtering = 2
 
-# A/B/X/Y: "letter" (default) = A is the game's A, B its B, X its X and Y its Y. "position" = where they lie on an
-# Xbox controller: bottom B = Xbox A, right A = Xbox B, left Y = Xbox X, top X = Xbox Y. The game shows the right one.
+# A/B/X/Y in the menus: "letter" (default) = A accepts and B goes back. "position" = as they lie on an Xbox controller,
+# B accepts and A goes back. A match is the same with both, as on an Xbox controller: A shoots, B is the low pass, Y the
+# high pass and X the random trick. The game shows the right ones.
 # L and R are the Xbox L and R triggers; ZL and ZR are the Xbox controller's white and black buttons.
 face_buttons = "letter"
 

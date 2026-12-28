@@ -1,7 +1,8 @@
 """The Switch button glyphs of switch/textures/, from Kenney's Input Prompts (CC0, www.kenney.nl).
 
-Each Xbox glyph is replaced by the Switch button of its letter. A second one, <hash>.swap.png, takes its place when the
-settings map the face buttons by position: A by B, B by A, X by Y, Y by X. The square glyphs of the triggers carry the
+The controller is read by position in a match, so the glyphs about playing (PLAY) become the Switch button that lies where
+the Xbox one did: A becomes B, B A, X Y and Y X. Those of the menus become the button of their letter, and a second one,
+<hash>.swap.png, takes its place when the settings map the menus by position too. The square glyphs of the triggers carry the
 first letter of left or right in each of the game's languages; they become L and R, and the arrows of START and BACK + and -. Each one is drawn at the place and
 size of the game's own, measured in the game's files, at twice its resolution: the output is this script's own drawing
 of Kenney's letters and holds no game art. The file's name is the hash the port knows the game's texture by. The match's
@@ -33,6 +34,9 @@ PICTURES = {
     'f_LOADING_i_0009': {'9': 'Y'},
     'f_LOADING_i_0003': dict.fromkeys(('9', '11', '13', '15', '17'), 'L'),
 }
+# of those, the ones that name what a button does in a match
+PLAY = {'f_OPTIONS_i_0500': ('45', '46', '47', '48'), 'f_INGAME_i_1500': ('47', '48', '49', '50'), 'f_LOADING_i_0001': ('9',),
+        'f_LOADING_i_0004': ('9',), 'f_LOADING_i_0009': ('9',)}
 # in the HUD's picture: the button and its box. The squares are the left trigger in each language (L, I, G, S, V)
 HUD = (('X', (428.8, 147.8, 445.2, 163.2)), ('B', (452.6, 124, 471, 142.6)), ('L', (469, 171, 485, 186)), ('L', (469, 150, 485, 165)),
        ('L', (423, 170, 439, 185)), ('L', (477, 82, 493, 97)), ('L', (477, 103, 493, 118)))
@@ -276,8 +280,10 @@ def main():
                     gold = h == 64  # the loading screens' large ones
                     kind = square if button in ('L', 'R') else disc
                     file = f'{key:016x}.png'
-                    pngio.write(os.path.join(out, file), w * ZOOM, h * ZOOM, draw(w, h, kind(letters[button], box, gold)))
-                    if button in FACE:
+                    play = number in PLAY.get(movie, ())
+                    shown = letters[FACE[button].upper() if play else button]
+                    pngio.write(os.path.join(out, file), w * ZOOM, h * ZOOM, draw(w, h, kind(shown, box, gold)))
+                    if button in FACE and not play:
                         pngio.write(os.path.join(out, f'{key:016x}.swap.png'), w * ZOOM, h * ZOOM,
                                     draw(w, h, kind(letters[FACE[button].upper()], box, gold)))
                     done[key] = file

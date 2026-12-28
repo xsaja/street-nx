@@ -16,7 +16,7 @@ bool Foreground();
 uint32_t SurfaceEpoch();
 // the screen's size in pixels: 1280x720 handheld, 1920x1080 docked
 void WindowPixels(int& w, int& h);
-// the face buttons by letter (A is the Xbox A), not by position (the bottom button is the Xbox A)
+// the menus' face buttons by letter (A is the Xbox A), not by position (the bottom button is). A match's go by position
 bool ButtonsByName();
 // the renderer setting: deko3d (dk_*.cpp, deko.cpp) instead of Vulkan on NVK (vulkan.cpp)
 bool UseDeko3d();

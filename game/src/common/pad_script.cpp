@@ -2,7 +2,7 @@
 // backend (D3D12, Vulkan on the PC, the Switch). Commands, one a line, # comments, run in order:
 //   BUTTONS [seconds]  held that long (default 0.15), then 0.15 s released; buttons joined by +:
 //                      UP DOWN LEFT RIGHT START BACK L3 R3 A B X Y BLACK WHITE LT RT LS LSD LSL LSR (left stick up, down,
-//                      left, right) RS RSD RSL RSR (right stick)
+//                      left, right) RS RSD RSL RSR (right stick). A B X Y are the Switch's, read by position
 //                      P2:BUTTONS on the second pad, plugged in from its first press on
 //   WAIT seconds       nothing pressed
 //   SHOT               the F12 capture of the next frame (screenshots/ beside the exe)
@@ -68,10 +68,10 @@ void Apply(const std::string& s, input::Pad& p) {
         else if (b == "BACK") p.buttons |= 32;
         else if (b == "L3") p.buttons |= 64;
         else if (b == "R3") p.buttons |= 128;
-        else if (b == "A") p.analog[0] = 255;
-        else if (b == "B") p.analog[1] = 255;
-        else if (b == "X") p.analog[2] = 255;
-        else if (b == "Y") p.analog[3] = 255;
+        else if (b == "A") p.analog[1] = 255;
+        else if (b == "B") p.analog[0] = 255;
+        else if (b == "X") p.analog[3] = 255;
+        else if (b == "Y") p.analog[2] = 255;
         else if (b == "BLACK") p.analog[4] = 255;
         else if (b == "WHITE") p.analog[5] = 255;
         else if (b == "LT") p.analog[6] = 255;

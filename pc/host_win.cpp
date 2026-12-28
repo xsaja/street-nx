@@ -32,7 +32,7 @@ void WindowPixels(int& w, int& h) {
     h = std::max<int>(r.bottom - r.top, 1);
 }
 
-// face_buttons on the Switch: here STREET_BUTTONS_BY_POSITION=1, only for the pictures
+// face_buttons on the Switch: here STREET_BUTTONS_BY_POSITION=1, for the pictures (the settings file has the rest)
 bool ButtonsByName() {
     static const bool on = std::getenv("STREET_BUTTONS_BY_POSITION") == nullptr;
     return on;

@@ -61,7 +61,7 @@ void WindowPixels(int& w, int& h) {
 }  // namespace host
 
 namespace {
-// face_buttons in the settings file: "letter" (default), A is the game's A; or "position", as they lie on an Xbox pad
+// face_buttons in the settings file: the menus' buttons. "letter" (default), A accepts; or "position", as on an Xbox pad, B does
 bool g_buttons_by_name = true;
 // renderer in the settings file: "deko3d" (the console's own API, the default) or "vulkan" (NVK)
 std::string g_renderer = "deko3d";

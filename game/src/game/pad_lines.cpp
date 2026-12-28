@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "core/log.h"
-#include "../common/menu.h"
 
 namespace street {
 namespace {
@@ -23,7 +22,7 @@ struct Movie {
     uint32_t size, apt, vertices, vertex_count, indices, index_count;  // the file's; places in it
     float left, top, kx, ky;  // where its 16-bit coordinates start (-24576), and pixels per hundred of them
     std::vector<std::vector<P>> lines;
-    std::vector<std::initializer_list<uint32_t>> moves, by_letter;  // names that change places: see Rotate
+    std::vector<std::initializer_list<uint32_t>> moves;  // names that change places: see Rotate
 };
 
 constexpr uint32_t kElfData = 0x40;
@@ -100,8 +99,7 @@ const std::vector<Movie>& Movies() {
           {{812, 273}, {796, 273}, {780, 288}},                          // right
           {{805, 337}, {743, 337}, {739, 334}},                          // bottom
           {{685, 428}, {685, 374}}},                                     // right stick
-         {{0x280, 0x640, 0x550, 0x6B8}, {0x370, 0x460}},
-         {{0x370, 0x460}, {0x3E8, 0x5C8}}},
+         {{0x280, 0x640, 0x550, 0x6B8}, {0x370, 0x460}}},
         {650416, 0x100, 0x1E00 + kElfData + 0x3524, 0x958, 0x1E00 + kElfData + 0xB90, 0x14AE, 443, 175.4f, 2.530f, 1.4768f,
          {kPause, kReplay, kMove, kTaunt, kL, kR,
           {{812, 213}, {706, 213}, {706, 275}},                          // left button
@@ -109,8 +107,7 @@ const std::vector<Movie>& Movies() {
           {{812, 287}, {780, 287}},                                      // right
           {{762, 332}, {749, 332}},                                      // bottom
           {{812, 374}, {692, 374}}},                                     // right stick
-         {{0x550, 0x5C8, 0x6B8, 0x640}},
-         {{0x3E8, 0x2F8}, {0x370, 0x4D8}}},
+         {{0x550, 0x5C8, 0x6B8, 0x640}}},
     };
     return movies;
 }
@@ -133,8 +130,6 @@ void PadLines(uint8_t* file, uint32_t size) {
         mesh.i.resize(m.index_count, mesh.i.back());
         std::memcpy(file + m.indices, mesh.i.data(), m.index_count * 2);
         for (const auto& f : m.moves) Rotate(file + m.apt, f);
-        if (menu::ByLetter())
-            for (const auto& f : m.by_letter) Rotate(file + m.apt, f);
         LOGR("loading screen: the lines go to the Switch controller's buttons");
         return;
     }

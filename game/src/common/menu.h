@@ -39,10 +39,12 @@ struct Host {
     std::vector<Setting> settings;
     std::string file;  // the settings file
     bool spanish = false;
-    bool by_letter = true;  // the face buttons: the letters the menu's foot shows
+    bool by_letter = true;  // A accepts and B goes back; or B and A
 };
 
 void Init(Host host);
+// a setting's new literal, written to the file at once
+void Write(const std::string& key, const std::string& value);
 // each polled pad before the game sees it: the opening buttons, and nothing else while it is open
 void Filter(int port, input::Pad& pad);
 // render thread. Visible: there is something to draw this frame; without it the UI pass is skipped whole
@@ -53,7 +55,7 @@ extern bool g_show_fps;    // the show_fps setting
 extern std::atomic<bool> g_zl_triggers;   // triggers: ZL and ZR are the game's triggers, L and R its white and black buttons
 extern std::atomic<bool> g_unlock_venues;  // the unlock_venues setting
 extern std::atomic<bool> g_controller_screen;  // the controller_screen setting (Switch)
-bool ByLetter();                           // face_buttons, as this run has it
+bool ByLetter();                           // face_buttons, as this run has it: the menus' buttons
 extern uint16_t g_buttons;  // the two that open it, as input::Pad::buttons has them
 
 // menu_settings.cpp: the settings' own part of GameInfo's load and save, and the menu's rows

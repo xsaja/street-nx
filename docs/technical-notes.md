@@ -62,6 +62,9 @@ loads at kick-offs and goals, and a rare frame where the screen gives its image 
 - **Button pictures** (`switch/textures`, named by the hash of what they replace): `tools/make_glyphs.py` and
   `tools/make_pads.py` make them. The lines of the two loading screens that name every button are drawn again in the
   movie's own vertices (`game/src/game/pad_lines.cpp`).
+- **Face buttons**: the controller is read by position, as a match needs it. The game asks for actions, each with its
+  buttons in a table that `0xDA100` fills for each controller, and the menus have their own (1 to 4, in the pause too; 68
+  and 118 in the goals' replays; 164 for the cheats): a hook changes those to go by letter. Nothing has to know if a match is on.
 - **`unlock_venues`** sets the flag of the game's own cheat (`0x2EE501`), which the venue lists read; no saving code
   refers to it.
 

@@ -173,8 +173,9 @@ uint32_t NavOf(const input::Pad& p) {
     if (p.ly < -kStick) n |= kDown;
     if (p.lx < -kStick) n |= kLeft;
     if (p.lx > kStick) n |= kRight;
-    if (p.analog[0] > 64) n |= kOk;
-    if (p.analog[1] > 64) n |= kBack;
+    const int ok = g_host.by_letter ? 1 : 0;  // the pad comes by position: the Switch's A is the Xbox's B
+    if (p.analog[ok] > 64) n |= kOk;
+    if (p.analog[1 - ok] > 64) n |= kBack;
     if (p.analog[6] > 64) n |= kL;
     if (p.analog[7] > 64) n |= kR;
     return n;
@@ -261,6 +262,11 @@ void DrawMenu(const Pen& p, double fps) {
 }  // namespace
 
 void Init(Host host) { g_host = std::move(host); }
+
+void Write(const std::string& key, const std::string& value) {
+    g_changed[key] = value;
+    SaveChanges();
+}
 
 // Either opening button alone also means something to the game (- a replay, R3 a taunt): it is held back this long in
 // case the other one follows, and a tap shorter than that reaches the game when it ends

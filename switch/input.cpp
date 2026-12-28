@@ -1,9 +1,9 @@
 // controllers through libnx's HID: Joy-Cons on the console, pairs and Pro Controllers, four players. The console's own
 // Joy-Cons are player 1 and the wireless pads players 2-4 in their order; while nobody uses the ones on the console, the
 // first wireless pad is player 1 (Number). A pad that drops out for less than a second stays connected, untouched. The
-// rules are those of the NX Controller Integration Guide (JohnJames29). The face buttons by letter by default: A is the game's A. face_buttons = "position" in the settings maps
-// them as they lie on an Xbox pad: bottom B is the Xbox A, right A is B, left Y is X, top X is Y. L and R are the
-// triggers, which the game shows as L and R, ZL and ZR the white and black buttons; triggers = "zl_zr" swaps the pairs.
+// rules are those of the NX Controller Integration Guide (JohnJames29). The face buttons as they lie on an Xbox pad: bottom
+// B is the Xbox A, right A is B, left Y is X, top X is Y; the menus' own actions then go by letter (sub_000DA100 in
+// game/src/game/hooks.cpp), unless face_buttons = "position" in the settings. L and R are the triggers, which the game shows as L and R, ZL and ZR the white and black buttons; triggers = "zl_zr" swaps the pairs.
 // + is Start and - is Back.
 #include "core/input.h"
 
@@ -185,10 +185,7 @@ void Read(PadState& s, int sideways, Pad& p) {
     // A B X Y black white left trigger right trigger
     constexpr u64 kByPosition[8] = {HidNpadButton_B,  HidNpadButton_A,  HidNpadButton_Y, HidNpadButton_X,
                                     HidNpadButton_ZR, HidNpadButton_ZL, HidNpadButton_L, HidNpadButton_R};
-    constexpr u64 kByName[8] = {HidNpadButton_A,  HidNpadButton_B,  HidNpadButton_X, HidNpadButton_Y,
-                                HidNpadButton_ZR, HidNpadButton_ZL, HidNpadButton_L, HidNpadButton_R};
-    const u64* map = host::ButtonsByName() ? kByName : kByPosition;
-    for (int i = 0; i < 8; i++) p.analog[i] = (b & map[i]) ? 0xFF : 0;
+    for (int i = 0; i < 8; i++) p.analog[i] = (b & kByPosition[i]) ? 0xFF : 0;
     if (menu::g_zl_triggers) std::swap(p.analog[4], p.analog[7]), std::swap(p.analog[5], p.analog[6]);
     p.lx = int16_t(std::clamp(l.x, -32767, 32767));
     p.ly = int16_t(std::clamp(l.y, -32767, 32767));

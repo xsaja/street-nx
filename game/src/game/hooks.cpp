@@ -176,6 +176,66 @@ X86_FUNC(sub_000A2BB0) {
     __imp__sub_000A2BB0(ctx, base);
 }
 
+// A controller's table of the game's actions, being filled: 16 bytes each from +0x3CC, the first two words its buttons
+// (3 A, 4 B, 5 X, 6 Y, 7 the left trigger). The controller is read by position, so in a match the Switch's A shoots, as
+// the Xbox's B. The menus have actions of their own, 1 to 4 (in the pause too), as have the goals' replays, 68 to rewind
+// and 118 to skip, and the main menu's hold for the cheats, 164: these go by letter, the Switch's A being their A.
+X86_EXTERN_FUNC(__imp__sub_000DA100);
+X86_FUNC(sub_000DA100) {
+    const uint32_t pad = ctx.ecx;
+    __imp__sub_000DA100(ctx, base);
+    if (!menu::ByLetter()) return;
+    for (const uint32_t action : {1, 2, 3, 4, 68, 118, 164})
+        for (uint32_t word = 0; word < 4; word += 2) {
+            const uint32_t at = pad + 0x3CC + action * 16 + word;
+            const uint16_t button = X86_MEM16(at);
+            if (button >= 3 && button <= 6) X86_MEM16(at) = uint16_t(((button - 3) ^ 1) + 3);
+        }
+}
+
+// The FIFA licence and the title at the start: sub_000A7B80 holds each on the screen until its 4 seconds are over (the
+// argument), from the tick at 0x2E2764, 60 a second, and reads no controller. It runs the game's timed work once a tick
+// (sub_00166ACF, the sound's too), so it stays in charge, and a button pressed there ends the wait by moving that tick
+// back. It ends at the release: the game's next screen does not see the press.
+namespace {
+
+constexpr uint32_t kStillStart = 0x2E2764;
+thread_local bool g_still = false;  // the title thread, in that wait
+bool g_still_free = false;  // no button down since it began: what skipped the video does not skip this too
+bool g_still_down = false;  // pressed since then, not yet released
+
+bool AnyButton() {
+    for (int port = 0; port < 4; port++) {
+        const input::Pad p = input::Poll(port);
+        if (!p.connected) continue;
+        if (p.buttons & 0x0010) return true;  // Start
+        for (int i = 0; i < 4; i++)
+            if (p.analog[i] > 30) return true;  // A B X Y
+    }
+    return false;
+}
+
+}  // namespace
+
+X86_EXTERN_FUNC(__imp__sub_000A7B80);
+X86_FUNC(sub_000A7B80) {
+    g_still = true;
+    g_still_free = g_still_down = false;
+    __imp__sub_000A7B80(ctx, base);
+    g_still = false;
+}
+
+X86_EXTERN_FUNC(__imp__sub_00166ACF);
+X86_FUNC(sub_00166ACF) {
+    if (g_still) {
+        const bool down = AnyButton();
+        if (!down && g_still_down) X86_MEM32(kStillStart) -= 60 * 60;
+        g_still_down = down && g_still_free;
+        if (!down) g_still_free = true;
+    }
+    __imp__sub_00166ACF(ctx, base);
+}
+
 X86_EXTERN_FUNC(__imp__sub_001316F0);
 X86_FUNC(sub_001316F0) {
     const uint32_t list = ctx.ecx;

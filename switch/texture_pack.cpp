@@ -254,7 +254,7 @@ void Add(Source s) {
     const std::string& n = s.name;
     const uint64_t hash = std::strtoull(n.c_str(), nullptr, 16);
     const std::string kind = n.size() > 16 ? n.substr(16) : "";
-    const bool swap = kind.starts_with(".swap");  // for the buttons by position: takes the place of the one by letter
+    const bool swap = kind.starts_with(".swap");  // the menus' buttons by position: takes the place of the one by letter
     if (swap && host::ButtonsByName()) return;
     if (kind == ".png" || kind == ".swap.png") g_replace.files[hash] = std::move(s);
     else if (kind == ".over.png" || kind == ".swap.over.png") g_over.files[hash] = std::move(s);

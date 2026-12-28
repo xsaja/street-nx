@@ -8,6 +8,7 @@
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "core/log.h"
 #include "menu.h"
 
 namespace menu {
@@ -37,6 +38,8 @@ void SetButtons(const std::string& name) {
         if (name == b.name) g_buttons = b.mask;
 }
 
+bool g_from_010 = false;  // the settings file is 0.1.0's, with its 480p picture
+
 }  // namespace
 
 std::atomic<bool> g_zl_triggers{false}, g_unlock_venues{false}, g_controller_screen{true};
@@ -51,6 +54,11 @@ void LoadSettings(const void* table) {
     g_zl_triggers = t["triggers"].value_or(std::string("l_r")) == "zl_zr";
     g_unlock_venues = t["unlock_venues"].value_or(false);
     g_controller_screen = t["controller_screen"].value_or(true);
+    // 0.1.0 wrote its own default there, the stretched 480p picture, and buttons_by_name; face_buttons came with 0.2.0
+    if (t.contains("buttons_by_name") && !t.contains("face_buttons") && !t["xbox_720p"].value_or(true)) {
+        g_from_010 = true;
+        app::Get().xbox_720p = true;
+    }
 }
 
 void SaveSettings(void* table) {
@@ -113,11 +121,12 @@ void InitSettings() {
         {"Los fotogramas por segundo, en una esquina.", "The frame rate, in a corner."}, no_yes,
         [] { return Flag(g_show_fps); }, [](const std::string& t) { g_show_fps = t == "true"; });
 
-    restart(1, "face_buttons", {"Botones A B X Y", "A B X Y buttons"},
-            {"Por letra: A es A y B es B. Por posición: donde están en un mando de Xbox. Los dibujos del juego cambian "
-             "también.",
-             "By letter: A is A and B is B. By position: where they lie on an Xbox pad. The game's pictures change too."},
-            {{Quoted("letter"), {"Por letra", "By letter"}}, {Quoted("position"), {"Por posición", "By position"}}},
+    restart(1, "face_buttons", {"Botones de los menús", "Menu buttons"},
+            {"Switch: A acepta y B vuelve. Xbox: al revés, como están en su mando. En el partido no cambia nada: A tira y "
+             "B da el pase raso.",
+             "Switch: A accepts and B goes back. Xbox: the other way round, as they lie on its pad. A match stays the "
+             "same: A shoots and B passes."},
+            {{Quoted("letter"), {"Switch", "Switch"}}, {Quoted("position"), {"Xbox", "Xbox"}}},
             Quoted(g_letter ? "letter" : "position"));
     add(1, "triggers", {"Gatillos", "Triggers"},
         {"Los gatillos del juego: L y R, o ZL y ZR. Los otros dos pasan a ser el blanco y el negro del mando de Xbox. "
@@ -151,6 +160,11 @@ void InitSettings() {
         [] { return Quoted(ButtonsName()); },
         [](const std::string& t) { SetButtons(t.size() > 2 ? t.substr(1, t.size() - 2) : t); });
     Init(std::move(h));
+    if (g_from_010) {  // once: with face_buttons in the file, a 480p picked later stays
+        LOGR("menu: settings file from 0.1.0, moved to the 720p picture");
+        Write("face_buttons", Quoted(g_letter ? "letter" : "position"));
+        Write("xbox_720p", "true");
+    }
 }
 
 }  // namespace menu

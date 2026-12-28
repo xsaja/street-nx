@@ -49,15 +49,18 @@ The first start compiles the deko3d shaders (a few seconds of black screen); the
 
 ## Controls
 
+In the menus A accepts and B goes back. In a match **A shoots, B is the low pass, Y the high pass and X the random trick**.
+
 | Switch | Xbox |
 |---|---|
-| A / B / X / Y | A / B / X / Y |
+| A / B / X / Y in a match | B / A / Y / X, the buttons in the same place |
+| A / B / X / Y in the menus | A / B / X / Y |
 | L / R | left / right trigger (sprint is R) |
 | ZL / ZR | white / black |
 | + / − | Start / Back |
 | sticks, stick clicks | sticks, stick clicks |
 
-`face_buttons = "position"` in the settings maps them as they lie on an Xbox controller instead (B / A / Y / X).
+`face_buttons = "position"` in the settings makes the menus go by place too: B accepts and A goes back.
 `triggers = "zl_zr"` puts the triggers on ZL / ZR and white / black on L / R; the game's pictures go on showing L and R.
 Both are in the menu too.
 
@@ -71,7 +74,7 @@ controllers have changed (`controller_screen`, also in the menu).
 ## In-game menu
 
 **- and R3** (click the right stick) together open and close it over the game; pause the match first, as the game keeps
-running underneath. It changes the picture mode, resolution, filtering, FPS cap, button layout, triggers and language,
+running underneath. It changes the picture mode, resolution, filtering, FPS cap, menu buttons, triggers and language,
 unlocks every venue (off by default; it is the game's own cheat), shows the FPS, and saves what you change. The settings marked * apply the next time the game starts.
 
 ## Settings
@@ -81,7 +84,7 @@ unlocks every venue (off by default; it is the game's own cheat), shows the FPS,
 - `menu_buttons`: what opens the menu, `"minus+r3"` (default), `"l3+r3"` or `"plus+minus"`.
 - `language`: `"auto"` (the Switch's) or `"en"`, `"es"`...
 - `anisotropic_filtering`: 2 by default; 4 or 8 sharpen the ground further.
-- `xbox_720p`: `true` by default, the real 16:9 picture; `false` stretches the 480p one, as 0.1.0 did.
+- `xbox_720p`: `true` by default, the real 16:9 picture; `false` stretches the 480p one, as 0.1.0 did (its settings file is moved to `true` once).
 - `frame_pacing`: `"vsync"` by default (the screen paces the game); `"timer"` as older builds.
 - `renderer`: `"deko3d"` (default) or `"vulkan"`.
 - `cpu_mhz`, `gpu_mhz`, `mem_mhz`: 0 = the console's clocks. FIFA Street does not need more.

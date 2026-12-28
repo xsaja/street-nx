@@ -2,8 +2,8 @@
 
 The controls menus have it as a picture of its own, replaced whole (<hash>.png). The loading screens have it painted in
 their background: there a <hash>.over.png is drawn over it, transparent but for the controller, its light halo (which
-covers what is left of the old one) and the orange marks of the button each screen is about. A <hash>.swap.over.png
-takes its place when the settings map the buttons by position. No game art goes in.
+covers what is left of the old one) and the orange marks of the button each screen is about. Those are about
+playing, where the controller is read by position. No game art goes in.
 The controller is a picture without logos that xsaja generated with Google Flow, its white background removed, 512 wide.
 
 python -I tools/make_pads.py <controller picture> <game's aptanims folder> <out folder>
@@ -22,10 +22,10 @@ SPOTS = {'y': (335, 238), 'x': (370, 209), 'a': (404, 238), 'b': (370, 268), 'mi
 PAD = (100, 94, 298, 246)  # the Xbox controller's box in the loading screens
 # movie -> the box, its turn in degrees, and what is marked
 LOADING = {
-    'f_LOADING_i_0001': (PAD, 0, 'x'), 'f_LOADING_i_0002': (PAD, 0, 'minus'), 'f_LOADING_i_0003': (PAD, 0, None),
-    'f_LOADING_i_0004': (PAD, 0, 'b'), 'f_LOADING_i_0005': (PAD, 0, 'right stick'),
+    'f_LOADING_i_0001': (PAD, 0, 'y'), 'f_LOADING_i_0002': (PAD, 0, 'minus'), 'f_LOADING_i_0003': (PAD, 0, None),
+    'f_LOADING_i_0004': (PAD, 0, 'a'), 'f_LOADING_i_0005': (PAD, 0, 'right stick'),
     'f_LOADING_i_0006': ((197, 134, 440, 330), 2, None), 'f_LOADING_i_0008': (PAD, 0, 'left stick'),
-    'f_LOADING_i_0009': (PAD, 0, 'y'),
+    'f_LOADING_i_0009': (PAD, 0, 'x'),
 }
 MENUS = {'f_OPTIONS_i_0500': ('20', '23'), 'f_INGAME_i_1500': ('19',), 'f_GAME_i_0100': ('19', '22', '25')}
 ORANGE = (255, 178, 84)
@@ -155,10 +155,6 @@ def main():
                         file = f'{key:016x}.over.png'
                         halo = (8, 15) if turn else (4.5, 13)
                         pngio.write(os.path.join(out, file), w, h, pad.draw(w, h, box, turn, mark, halo=halo))
-                        place = {'x': 'y', 'b': 'a', 'y': 'x'}.get(mark)
-                        if place:
-                            pngio.write(os.path.join(out, f'{key:016x}.swap.over.png'), w, h,
-                                        pad.draw(w, h, box, turn, place, halo=halo))
                     else:
                         a = alpha(w, h, px, pal)  # what is right of the controller is a rest of its shadow
                         if movie == 'f_GAME_i_0100' and number != '19':

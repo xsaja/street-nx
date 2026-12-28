@@ -1,12 +1,12 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "builds": [
     {
       "edition": "NTSC-U (title ID 45410072)",
       "xbe_sha256": "f43dcca6fbd99e7a04dc94992443b368eefaa9d6bbc88432bf43b2d90e115ef1",
       "xbe_size": 2985984,
       "nro": "street.nro",
-      "nro_sha256": "e6464a7fc321964e5ac501c75f1e656d611761fe1189fc939c017e378b9defee",
+      "nro_sha256": "d20f3425ad36400b6067350110f90af4ff95189b09e3715aa6948c1b590cf072",
       "settings": "street-settings.toml"
     }
   ]
